@@ -34,7 +34,7 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-const servedHost = "toggles-go.qits.example.test"
+const servedHost = "toggles.qits.example.test"
 
 func writeSelfSignedCert(t *testing.T) (certPath, keyPath string) {
 	t.Helper()
