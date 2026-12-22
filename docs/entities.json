@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "application": "qits-toggles-goservice",
+  "application": "qits-toggles",
   "entities": [
     {
       "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.Toggle",

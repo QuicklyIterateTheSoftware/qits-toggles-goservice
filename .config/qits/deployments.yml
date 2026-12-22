@@ -1,11 +1,6 @@
-# How qits-deployments deploys qits-toggles-goservice (qits-4660).
-#
-# It takes the host toggles.qits.<domain> over from the Java service qits-toggles (qits-4661). While
-# both claim the name, qits-dns answers with the Java one. README, "Taking the host over", has the
-# steps; `takes_host_from` goes away with the Java service (qits-4662).
+# How qits-deployments deploys qits-toggles-goservice (qits-4660), which owns toggles.qits.<domain>.
 application: qits-toggles-goservice
 host: toggles
-takes_host_from: qits-toggles
 routes: /toggles
 exposure: private
 
