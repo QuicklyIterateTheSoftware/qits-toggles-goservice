@@ -1,0 +1,22 @@
+# How qits-deployments deploys qits-toggles-goservice (qits-4660).
+#
+# It runs beside the Java service qits-toggles, which still owns toggles.qits.<domain>: nothing
+# calls this one yet. README, "Taking the host over", says what changes here in qits-4661.
+application: qits-toggles-goservice
+host: toggles-go
+routes: /toggles
+exposure: private
+
+health_path: /toggles/q/health/ready
+api-docs: /toggles/q/openapi
+
+tls: wildcard
+ingress: direct
+certificate_reload: memory
+
+update_order: start-first
+
+memory: 256m
+
+# A fresh database, qits_toggles_goservice, and this application's own idp client.
+resources: postgresql:db, idp:client
