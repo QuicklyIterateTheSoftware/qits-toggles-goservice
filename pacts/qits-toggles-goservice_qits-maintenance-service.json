@@ -1,0 +1,144 @@
+{
+  "consumer": {
+    "name": "qits-toggles-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-maintenance-service",
+            "operationId": "listDeployedPactInteractions"
+          },
+          "qits-trigger": {
+            "app": "qits-toggles-goservice",
+            "kind": "operation",
+            "operationId": "runToggleRetirement"
+          }
+        }
+      },
+      "description": "runToggleRetirement: listDeployedPactInteractions",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a provider whose deployed consumers call it",
+          "params": {
+            "provider": "contract-provider-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "provider": {
+              "expression": "${provider}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "provider": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/maintenance/api/deployed-pacts/interactions",
+        "query": {
+          "provider": [
+            "contract-provider-service"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "pacts": [
+              {
+                "interactions": [
+                  {
+                    "operationId": "getThing",
+                    "path": "/contract/api/things/thing-1"
+                  }
+                ]
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.pacts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.pacts[*].interactions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.pacts[*].interactions[*].operationId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.pacts[*].interactions[*].path": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-maintenance-service"
+  }
+}
