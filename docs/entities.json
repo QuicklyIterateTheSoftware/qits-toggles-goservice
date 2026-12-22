@@ -1,0 +1,121 @@
+{
+  "formatVersion": 2,
+  "application": "qits-toggles-goservice",
+  "entities": [
+    {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.Toggle",
+      "table": "toggle",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getToggle",
+          "method": "GET",
+          "path": "/toggles/api/toggles/{slug}",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getToggles",
+          "method": "GET",
+          "path": "/toggles/api/toggles",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "putToggleRules",
+          "method": "PUT",
+          "path": "/toggles/api/toggles/{slug}/rules",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleFreeze",
+      "table": "toggle_freeze",
+      "marking": "technical",
+      "reason": "a call chain's first answer, kept for an hour",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleRule",
+      "table": "toggle_rule",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getToggle",
+          "method": "GET",
+          "path": "/toggles/api/toggles/{slug}",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getToggles",
+          "method": "GET",
+          "path": "/toggles/api/toggles",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "putToggleRules",
+          "method": "PUT",
+          "path": "/toggles/api/toggles/{slug}/rules",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleUsage",
+      "table": "toggle_usage",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getToggle",
+          "method": "GET",
+          "path": "/toggles/api/toggles/{slug}",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getToggles",
+          "method": "GET",
+          "path": "/toggles/api/toggles",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "list"
+        },
+        {
+          "operationId": "putToggleRules",
+          "method": "PUT",
+          "path": "/toggles/api/toggles/{slug}/rules",
+          "dto": "ToggleView",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    }
+  ]
+}

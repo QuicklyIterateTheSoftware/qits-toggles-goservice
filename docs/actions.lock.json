@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "commands": {
+    "toggles list": {},
+    "toggles set-rules": {
+      "args": [
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "toggles show": {
+      "args": [
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    }
+  }
+}

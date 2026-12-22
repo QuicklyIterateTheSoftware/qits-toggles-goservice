@@ -1,0 +1,292 @@
+# Edit by hand. internal/contracts (TestOpenAPI, TestRoles) holds it to the code.
+---
+openapi: 3.1.0
+info:
+  title: qits-toggles API
+  version: "0"
+x-qits-subtrees:
+  /toggles/q/:
+    get: { operationId: probes, x-qits-open: Health probes and this document. }
+x-qits-action-groups:
+  toggles:
+    summary: "The platform's feature toggles in qits-toggles: list them, show one with its ordered rules, and replace a toggle's rules."
+    notes:
+    - A toggle is declared in qits-toggles-goservice's code and nowhere else, so there is no create and no delete here.
+    - "Rules are tried in order and the first that matches decides: USER (the caller, or the user a service acts for, is one of userSubjects), TIME (now is at or after afterInstant), and STATIC, which always matches and is always the last."
+    - Reading takes any signed-in caller. Changing the rules takes qits:admin or qits:desk-admin.
+components:
+  schemas:
+    Dropped:
+      type: object
+      properties:
+        slug: { type: string }
+        ticket: { type: string }
+    Failed:
+      type: object
+      properties:
+        slug: { type: string }
+        error: { type: string }
+    Filed:
+      type: object
+      properties:
+        slug: { type: string }
+        ticket: { type: [string, "null"], description: Null on a dry run. }
+        unusedSince: { $ref: "#/components/schemas/Instant" }
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    Kept:
+      type: object
+      properties:
+        slug: { type: string }
+        reason:
+          type: string
+          description: "USED: a deployed pact reads it. RECENT: not unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal ticket; none is filed again."
+        ticket: { type: [string, "null"] }
+    Problem:
+      type: object
+      properties:
+        error: { type: string }
+        position:
+          type: [integer, "null"]
+          format: int32
+          description: The rule it names, from 0; null when it names none.
+    RetirementReport:
+      type: object
+      properties:
+        dryRun: { type: boolean }
+        at: { $ref: "#/components/schemas/Instant" }
+        used:
+          type: array
+          items: { type: string }
+        filed:
+          type: array
+          items: { $ref: "#/components/schemas/Filed" }
+        kept:
+          type: array
+          items: { $ref: "#/components/schemas/Kept" }
+        dropped:
+          type: array
+          items: { $ref: "#/components/schemas/Dropped" }
+        failed:
+          type: array
+          items: { $ref: "#/components/schemas/Failed" }
+    RuleView:
+      type: object
+      properties:
+        kind: { type: string, description: "USER, TIME or STATIC." }
+        value: { type: boolean, description: What the rule answers when it matches. }
+        userSubjects:
+          type: [array, "null"]
+          items: { type: string }
+          description: "The bearer subjects a USER rule matches; null for the other kinds."
+        afterInstant:
+          type: [string, "null"]
+          format: date-time
+          description: "The instant from which a TIME rule matches; null for the other kinds."
+    RulesReplace:
+      type: object
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: The toggle's version as it was read.
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/RuleView" }
+          description: The whole ordered list, with exactly one STATIC rule, last.
+    ToggleView:
+      type: object
+      properties:
+        slug: { type: string }
+        type: { type: string }
+        description: { type: string }
+        declaredDefault: { type: boolean }
+        firstDeclaredAt: { $ref: "#/components/schemas/Instant" }
+        version: { type: integer, format: int64 }
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/RuleView" }
+        lastUsedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When a retirement run last saw a deployed pact read it; null while none has.
+        removalTicket:
+          type: [string, "null"]
+          description: "Its \"remove toggle\" ticket; null while it has none."
+  securitySchemes:
+    SecurityScheme:
+      type: openIdConnect
+      openIdConnectUrl: https://idp.qits.wohlben.eu/idp/.well-known/openid-configuration
+      description: Authentication
+paths:
+  /toggles/api/retirement/runs:
+    post:
+      summary: File a removal ticket for every toggle no deployed consumer's pact has used for three days (qits:system)
+      operationId: runToggleRetirement
+      tags: [Retirement]
+      security:
+      - SecurityScheme: ["qits:system"]
+      parameters:
+      - name: dryRun
+        in: query
+        description: Report what the run would do, and write nothing.
+        schema: { type: boolean }
+      responses:
+        "200":
+          description: "What the run filed, kept and dropped; on a dry run, what it would"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetirementReport" }
+        "400":
+          description: dryRun is neither true nor false
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { description: Not signed in }
+        "403": { description: "Not qits:system" }
+        "502":
+          description: "qits-maintenance did not answer the deployed pacts: nothing was filed"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /toggles/api/toggle/{slug}/boolean:
+    get:
+      summary: A declared toggle's answer, frozen for the call chain's origin trace
+      operationId: getToggleBoolean
+      tags: [Evaluation]
+      x-qits-any-caller: Every service, person and agent may read a toggle's value.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        description: The toggle's slug.
+        schema: { type: string }
+      responses:
+        "200":
+          description: "true or false"
+          content:
+            application/json:
+              schema: { type: boolean }
+        "400":
+          description: No toggle is declared with that slug
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { description: Not signed in }
+  /toggles/api/toggles:
+    get:
+      summary: Every declared toggle with its rules
+      operationId: getToggles
+      tags: [Toggles]
+      x-qits-any-caller: Every signed-in caller may read the toggles and their rules.
+      x-qits-action:
+        command: toggles list
+        summary: "List every declared toggle, sorted as the service answers: its slug, its declared default, its rules' version and how many rules it has, when a deployed consumer's pact last used it, and the removal ticket filed once none has for three days."
+        examples:
+        - qits toggles list
+        - qits toggles list -o json
+        output:
+          columns: [slug, declaredDefault, version, rules, lastUsedAt, removalTicket]
+      responses:
+        "200":
+          description: The toggles, by slug
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ToggleView" }
+        "401": { description: Not signed in }
+  /toggles/api/toggles/{slug}:
+    get:
+      summary: One declared toggle with its rules
+      operationId: getToggle
+      tags: [Toggles]
+      x-qits-any-caller: Every signed-in caller may read the toggles and their rules.
+      x-qits-action:
+        command: toggles show
+        summary: "Show one toggle: its description, declared default, version and usage, and its rules in the order they are tried."
+        notes:
+        - A slug no declaration names is HTTP 404.
+        examples:
+        - qits toggles show toggles-smoke
+        - qits toggles show toggles-smoke -o json
+        args:
+          slug: { position: 1, completes: toggles list }
+        output:
+          columns: &toggle [slug, type, description, declaredDefault, firstDeclaredAt, version, lastUsedAt, removalTicket, rules]
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        description: The toggle's slug, as the list names it.
+        schema: { type: string }
+      responses:
+        "200":
+          description: The toggle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ToggleView" }
+        "401": { description: Not signed in }
+        "404":
+          description: No toggle is declared with that slug
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /toggles/api/toggles/{slug}/rules:
+    put:
+      summary: Replace a toggle's ordered rules (qits:admin or the delivery desk)
+      operationId: putToggleRules
+      tags: [Toggles]
+      security:
+      - SecurityScheme: ["qits:admin", "qits:desk-admin"]
+      x-qits-action:
+        command: toggles set-rules
+        summary: Replace one toggle's ordered rules.
+        notes:
+        - "Reads {\"version\":<n>,\"rules\":[...]} on stdin and sends it unchanged. version is the toggle's version as it was read; a rule is {\"kind\":\"USER\"|\"TIME\"|\"STATIC\",\"value\":true|false,\"userSubjects\":[...],\"afterInstant\":\"<instant>\"}, and exactly one STATIC rule comes last. Prints the toggle as it is now, with its new version."
+        - "To edit the rules as they are, start from `qits toggles show <slug> -o json | jq '{version, rules}' > rules.json`: it prints version and rules in the shape set-rules takes."
+        - "A USER rule's userSubjects are bearer subjects: a person's is their subject id, which `qits users subjects` lists; an agent's is its tok-... id."
+        - "Refusals: 400 rules the service does not take (it names the rule's position) or an unknown slug, 403 a caller without qits:admin or qits:desk-admin, 409 the rules changed since that version was read: show the toggle again and resend with its version."
+        examples:
+        - qits toggles set-rules toggles-smoke </dev/null
+        - qits toggles set-rules toggles-smoke < rules.json
+        - "echo '{\"version\":3,\"rules\":[{\"kind\":\"STATIC\",\"value\":true}]}' | qits toggles set-rules toggles-smoke"
+        args:
+          slug: { position: 1, completes: toggles list }
+        stdin: body
+        output:
+          columns: *toggle
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        description: The toggle's slug, as the list names it.
+        schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RulesReplace" }
+      responses:
+        "200":
+          description: The toggle as it is now, its version moved by one
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ToggleView" }
+        "400":
+          description: The list is malformed (it names the rule), the version is missing, or no toggle is declared with that slug
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { description: Not signed in }
+        "403": { description: "Neither qits:admin nor qits:desk-admin" }
+        "409":
+          description: "The version is not the one held: someone else changed the rules first"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413": { description: The body is too large }
+        "415": { description: The body is not application/json }

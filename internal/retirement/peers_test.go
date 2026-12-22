@@ -1,0 +1,75 @@
+package retirement_test
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	. "qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
+)
+
+// The good answers are in the consumer pacts (internal/contracts). These are the bad ones.
+func TestBadAnswersOfAPeer(t *testing.T) {
+	var status int
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: http.DefaultClient, Maintenance: srv.URL + "/maintenance", Projects: srv.URL + "/projects"}
+
+	interactions := func() error { _, err := c.Interactions(ctx, Provider); return err }
+	file := func() error { _, err := c.File(ctx, "qits", "t", "i", "d"); return err }
+	read := func() error { _, err := c.Status(ctx, "qits-1"); return err }
+	comment := func() error { return c.Comment(ctx, "qits-1", "text") }
+	drop := func() error { return c.Drop(ctx, "qits-1") }
+	for _, tc := range []struct {
+		call   func() error
+		status int
+		body   string
+		want   string
+	}{
+		{interactions, 503, "try\n later", "interactions?provider=qits-toggles-service answered HTTP 503: try later"},
+		{interactions, 200, "<html>", "no readable JSON"},
+		{interactions, 200, "{}", "no pacts[]"},
+		{interactions, 200, `{"pacts":null}`, "no pacts[]"},
+		{file, 403, "", "could not file a ticket in project qits: POST " + srv.URL + "/projects/api/work answered HTTP 403"},
+		{file, 201, "nonsense", "answered no JSON"},
+		{file, 201, `{"id":" "}`, "answered no id"},
+		{read, 500, strings.Repeat("ä", 201), strings.Repeat("ä", 200) + "…"},
+		{read, 200, "{}", "no status of ticket qits-1"},
+		{comment, 400, "", "could not comment on ticket qits-1: POST " + srv.URL + "/projects/api/work/qits-1/comments answered HTTP 400"},
+		{drop, 409, "", "could not drop ticket qits-1"},
+	} {
+		status, body = tc.status, tc.body
+		if err := tc.call(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("got %v, want %q", err, tc.want)
+		}
+	}
+
+	status, body = 200, `{"pacts":[]}`
+	if got, err := c.Interactions(ctx, Provider); err != nil || len(got) != 0 {
+		t.Errorf("no deployed pact: %v, %v", got, err)
+	}
+	status, body = 201, `{"id":"00000000-0000-4000-8000-000000000001"}`
+	if got, err := c.File(ctx, "qits", "t", "i", "d"); err != nil || got != "00000000-0000-4000-8000-000000000001" {
+		t.Errorf("a ticket with no qualified id: %q, %v", got, err)
+	}
+	status, body = 404, ""
+	if got, err := c.Status(ctx, "qits-1"); err != nil || got != "" {
+		t.Errorf("a ticket that is gone: %q, %v", got, err)
+	}
+	srv.Close()
+	if err := interactions(); err == nil || !strings.Contains(err.Error(), "answered no answer") {
+		t.Errorf("a peer that is away: %v", err)
+	}
+	c.Projects = "http://bad host"
+	if err := drop(); err == nil {
+		t.Error("a bad address was called")
+	}
+}
