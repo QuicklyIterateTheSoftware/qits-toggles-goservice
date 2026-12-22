@@ -1,0 +1,15 @@
+{
+  "dryRun": false,
+  "at": "2026-01-01T00:00:00Z",
+  "used": [],
+  "filed": [],
+  "kept": [
+    {
+      "slug": "toggles-smoke",
+      "reason": "TICKET_CLOSED",
+      "ticket": "qits-1"
+    }
+  ],
+  "dropped": [],
+  "failed": []
+}

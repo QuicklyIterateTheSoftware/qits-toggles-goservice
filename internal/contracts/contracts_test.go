@@ -98,6 +98,12 @@ func states(t *testing.T, env *testkit.Env) map[string]func() map[string]any {
 			env.Exec(t, "UPDATE toggle SET first_declared_at = now() - interval '4 days'")
 			return params(consumer, smoke)
 		},
+		"a toggle whose removal ticket was closed, asked by a service": func() map[string]any {
+			env.Exec(t, "UPDATE toggle SET first_declared_at = now() - interval '4 days'")
+			env.Exec(t, "INSERT INTO toggle_usage VALUES ($1, NULL, 'qits-1')", smoke)
+			env.Peers.SetTicket("qits-1", "DONE")
+			return params(consumer, smoke)
+		},
 	}
 	// One per declared toggle, so that a consumer's pact names the slug it reads.
 	for _, d := range declared.Toggles {
@@ -124,7 +130,7 @@ func TestOpenAPI(t *testing.T) {
 	}})
 }
 
-// TestGoldenMasters replays the recordings of the Java service.
+// TestGoldenMasters replays the recordings of the service.
 func TestGoldenMasters(t *testing.T) {
 	env, url := start(t)
 	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
