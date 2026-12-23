@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	. "qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/store"
@@ -70,7 +71,7 @@ func (f fixture) run(dryRun bool) Report {
 }
 
 // kept runs and wants the one toggle to be kept for that reason, with that ticket.
-func (f fixture) kept(reason, ticket string) {
+func (f fixture) kept(reason apigen.KeptReason, ticket string) {
 	f.t.Helper()
 	got := f.run(false)
 	if len(got.Kept) != 1 || got.Kept[0].Reason != reason || deref(got.Kept[0].Ticket) != ticket {
@@ -112,9 +113,9 @@ func TestAnUnusedToggleGetsOneTicket(t *testing.T) {
 	if s := f.stored(); deref(s.RemovalTicket) != "qits-100" || s.LastUsedAt != nil {
 		t.Errorf("stored %+v", s)
 	}
-	f.kept(TicketOpen, "qits-100")
+	f.kept(apigen.KeptReasonTicketOpen, "qits-100")
 	f.peers.SetTicket("qits-100", "DONE")
-	f.kept(TicketClosed, "qits-100")
+	f.kept(apigen.KeptReasonTicketClosed, "qits-100")
 	if n := len(f.peers.Calls()); n != 1 {
 		t.Errorf("%d ticket calls, want only the first", n)
 	}
@@ -127,10 +128,10 @@ func TestAnUnusedToggleGetsOneTicket(t *testing.T) {
 func TestTheWindowCountsFromTheLastUse(t *testing.T) {
 	f := setUp(t)
 	f.declaredDaysAgo(2)
-	f.kept(Recent, "")
+	f.kept(apigen.KeptReasonRecent, "")
 	f.declaredDaysAgo(10)
 	f.usedDaysAgo(1)
-	f.kept(Recent, "")
+	f.kept(apigen.KeptReasonRecent, "")
 	f.usedDaysAgo(4)
 	if got := f.run(false); len(got.Filed) != 1 || !strings.Contains(f.peers.Calls()[0], "has used toggle `retire-test` since 20") {
 		t.Errorf("got %+v, calls %v", got, f.peers.Calls())
@@ -157,11 +158,11 @@ func TestAToggleUsedAgainLosesItsTicket(t *testing.T) {
 	if s := f.stored(); s.RemovalTicket != nil || s.LastUsedAt == nil {
 		t.Errorf("stored %+v", s)
 	}
-	f.kept(Used, "")
+	f.kept(apigen.KeptReasonUsed, "")
 
 	// A ticket that somebody closed already needs no call.
 	f.exec("UPDATE toggle_usage SET removal_ticket = 'qits-100'")
-	f.kept(Used, "")
+	f.kept(apigen.KeptReasonUsed, "")
 	if len(f.peers.Calls()) != 3 || f.stored().RemovalTicket != nil {
 		t.Errorf("calls %v, stored %+v", f.peers.Calls(), f.stored())
 	}

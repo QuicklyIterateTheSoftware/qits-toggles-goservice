@@ -9,35 +9,31 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 )
 
-// The kinds of a rule.
-const (
-	User   = "USER"   // the subject is one of UserSubjects
-	Time   = "TIME"   // now is at or after AfterInstant
-	Static = "STATIC" // always; exactly one per toggle, always last
-)
-
-// Rule answers Value when it matches.
+// Rule answers Value when it matches: USER when the subject is one of UserSubjects, TIME when
+// now is at or after AfterInstant, STATIC always; exactly one per toggle, always last.
 type Rule struct {
-	Kind         string
+	Kind         apigen.RuleKind
 	Value        bool
 	UserSubjects []string
 	AfterInstant *time.Time
 }
 
 // Always is the STATIC rule answering value.
-func Always(value bool) Rule { return Rule{Kind: Static, Value: value} }
+func Always(value bool) Rule { return Rule{Kind: apigen.RuleKindStatic, Value: value} }
 
 // Decide is the value of the first rule that matches. No USER rule matches an empty subject.
 func Decide(list []Rule, subject string, now time.Time) (bool, error) {
 	for _, r := range list {
 		switch r.Kind {
-		case User:
+		case apigen.RuleKindUser:
 			if subject == "" || !slices.Contains(r.UserSubjects, subject) {
 				continue
 			}
-		case Time:
+		case apigen.RuleKindTime:
 			if r.AfterInstant == nil || now.Before(*r.AfterInstant) {
 				continue
 			}
@@ -54,22 +50,14 @@ const (
 	MaxSubjectLength = 255
 )
 
-// Sent is a rule as a caller sent it. A nil field was absent or null.
-type Sent struct {
-	Kind         *string
-	Value        *bool
-	UserSubjects []string
-	AfterInstant *time.Time
-}
-
 // Problem is why a list is refused. Position is the rule it names, from 0, or nil for the whole list.
 type Problem struct {
 	Text     string
-	Position *int
+	Position *int32
 }
 
 // Check turns a sent list into rules, or says what is wrong with it.
-func Check(sent []Sent) ([]Rule, *Problem) {
+func Check(sent []apigen.RuleSent) ([]Rule, *Problem) {
 	if len(sent) == 0 {
 		return nil, &Problem{Text: "the rule list is empty: it needs its STATIC rule, last"}
 	}
@@ -79,11 +67,12 @@ func Check(sent []Sent) ([]Rule, *Problem) {
 	out := make([]Rule, 0, len(sent))
 	for i, s := range sent {
 		last := i == len(sent)-1
-		if text := wrong(s, last); text != "" {
-			return nil, &Problem{Text: text, Position: &i}
+		kind, text := wrong(s, last)
+		if text != "" {
+			return nil, &Problem{Text: text, Position: new(int32(i))}
 		}
-		r := Rule{Kind: *s.Kind, Value: *s.Value, AfterInstant: s.AfterInstant}
-		if r.Kind == User {
+		r := Rule{Kind: kind, Value: *s.Value, AfterInstant: s.AfterInstant}
+		if r.Kind == apigen.RuleKindUser {
 			r.UserSubjects = s.UserSubjects
 		}
 		out = append(out, r)
@@ -91,51 +80,53 @@ func Check(sent []Sent) ([]Rule, *Problem) {
 	return out, nil
 }
 
-func wrong(s Sent, last bool) string {
+// wrong is the rule's kind, and what is wrong with the rule.
+func wrong(s apigen.RuleSent, last bool) (kind apigen.RuleKind, text string) {
 	if s.Kind == nil {
-		return "the rule has no kind: USER, TIME or STATIC"
+		return kind, "the rule has no kind: USER, TIME or STATIC"
 	}
-	if !slices.Contains([]string{User, Time, Static}, *s.Kind) {
-		return "the rule's kind '" + *s.Kind + "' is not USER, TIME or STATIC"
+	kind, err := apigen.ParseRuleKind(*s.Kind)
+	if err != nil {
+		return kind, "the rule's kind '" + *s.Kind + "' is not USER, TIME or STATIC"
 	}
 	if s.Value == nil {
-		return "the rule has no value: true or false"
+		return kind, "the rule has no value: true or false"
 	}
 	subjects, instant := len(s.UserSubjects) > 0, s.AfterInstant != nil
-	switch *s.Kind {
-	case Static:
+	switch kind {
+	case apigen.RuleKindStatic:
 		if !last {
-			return "the STATIC rule must be the last one"
+			return kind, "the STATIC rule must be the last one"
 		}
 		if subjects || instant {
-			return "a STATIC rule has no user subjects and no instant"
+			return kind, "a STATIC rule has no user subjects and no instant"
 		}
-		return ""
-	case User:
+		return kind, ""
+	case apigen.RuleKindUser:
 		if !subjects {
-			return "a USER rule needs at least one user subject"
+			return kind, "a USER rule needs at least one user subject"
 		}
 		if len(s.UserSubjects) > MaxSubjects {
-			return fmt.Sprintf("a USER rule names at most %d subjects", MaxSubjects)
+			return kind, fmt.Sprintf("a USER rule names at most %d subjects", MaxSubjects)
 		}
 		if slices.ContainsFunc(s.UserSubjects, badSubject) {
-			return fmt.Sprintf("a user subject is blank, longer than %d characters or carries control characters", MaxSubjectLength)
+			return kind, fmt.Sprintf("a user subject is blank, longer than %d characters or carries control characters", MaxSubjectLength)
 		}
 		if instant {
-			return "a USER rule has no instant"
+			return kind, "a USER rule has no instant"
 		}
-	case Time:
+	case apigen.RuleKindTime:
 		if !instant {
-			return "a TIME rule needs its instant"
+			return kind, "a TIME rule needs its instant"
 		}
 		if subjects {
-			return "a TIME rule has no user subjects"
+			return kind, "a TIME rule has no user subjects"
 		}
 	}
 	if last {
-		return "the last rule must be the STATIC one"
+		return kind, "the last rule must be the STATIC one"
 	}
-	return ""
+	return kind, ""
 }
 
 func badSubject(s string) bool {

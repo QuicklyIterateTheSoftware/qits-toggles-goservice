@@ -1,4 +1,6 @@
-# Edit by hand. internal/contracts (TestOpenAPI, TestRoles) holds it to the code.
+# Edit by hand, then run openapigen (README.md): internal/apigen, the types and routes the
+# service is made of, is generated from it. Properties stand in the order they are sent,
+# and required says that a field is always there.
 ---
 openapi: 3.1.0
 info:
@@ -18,16 +20,19 @@ components:
   schemas:
     Dropped:
       type: object
+      required: [slug, ticket]
       properties:
         slug: { type: string }
         ticket: { type: string }
     Failed:
       type: object
+      required: [slug, error]
       properties:
         slug: { type: string }
         error: { type: string }
     Filed:
       type: object
+      required: [slug, ticket, unusedSince]
       properties:
         slug: { type: string }
         ticket: { type: [string, "null"], description: Null on a dry run. }
@@ -35,18 +40,24 @@ components:
     Instant:
       type: string
       format: date-time
+      # Written with 0, 3, 6 or 9 digits of the second, which Go's time.Time does not.
+      x-qits-raw: true
       examples:
       - 2022-03-10T16:15:50Z
     Kept:
       type: object
+      required: [slug, reason, ticket]
       properties:
         slug: { type: string }
-        reason:
-          type: string
-          description: "USED: a deployed pact reads it. RECENT: not unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal ticket; none is filed again."
+        reason: { $ref: "#/components/schemas/KeptReason" }
         ticket: { type: [string, "null"] }
+    KeptReason:
+      type: string
+      enum: [USED, RECENT, TICKET_OPEN, TICKET_CLOSED]
+      description: "USED: a deployed pact reads it. RECENT: not unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal ticket; none is filed again."
     Problem:
       type: object
+      required: [error, position]
       properties:
         error: { type: string }
         position:
@@ -55,6 +66,7 @@ components:
           description: The rule it names, from 0; null when it names none.
     RetirementReport:
       type: object
+      required: [dryRun, at, used, filed, kept, dropped, failed]
       properties:
         dryRun: { type: boolean }
         at: { $ref: "#/components/schemas/Instant" }
@@ -73,19 +85,38 @@ components:
         failed:
           type: array
           items: { $ref: "#/components/schemas/Failed" }
+    RuleKind:
+      type: string
+      enum: [USER, TIME, STATIC]
+    RuleSent:
+      type: object
+      description: A rule as a caller sends it. A rule that breaks one of its kind's conditions is refused by its position.
+      properties:
+        kind: { type: [string, "null"], description: "USER, TIME or STATIC." }
+        value: { type: [boolean, "null"], description: What the rule answers when it matches. }
+        userSubjects:
+          type: [array, "null"]
+          items: { type: string }
+          description: "The bearer subjects a USER rule matches; none for the other kinds."
+        afterInstant:
+          type: [string, "null"]
+          format: date-time
+          description: "The instant from which a TIME rule matches; none for the other kinds."
     RuleView:
       type: object
+      required: [kind, value, userSubjects, afterInstant]
       properties:
-        kind: { type: string, description: "USER, TIME or STATIC." }
+        kind: { $ref: "#/components/schemas/RuleKind" }
         value: { type: boolean, description: What the rule answers when it matches. }
         userSubjects:
           type: [array, "null"]
           items: { type: string }
           description: "The bearer subjects a USER rule matches; null for the other kinds."
         afterInstant:
-          type: [string, "null"]
-          format: date-time
           description: "The instant from which a TIME rule matches; null for the other kinds."
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
     RulesReplace:
       type: object
       properties:
@@ -95,10 +126,11 @@ components:
           description: The toggle's version as it was read.
         rules:
           type: array
-          items: { $ref: "#/components/schemas/RuleView" }
+          items: { $ref: "#/components/schemas/RuleSent" }
           description: The whole ordered list, with exactly one STATIC rule, last.
     ToggleView:
       type: object
+      required: [slug, type, description, declaredDefault, firstDeclaredAt, version, rules, lastUsedAt, removalTicket]
       properties:
         slug: { type: string }
         type: { type: string }
@@ -110,9 +142,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RuleView" }
         lastUsedAt:
-          type: [string, "null"]
-          format: date-time
           description: When a retirement run last saw a deployed pact read it; null while none has.
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
         removalTicket:
           type: [string, "null"]
           description: "Its \"remove toggle\" ticket; null while it has none."
@@ -288,5 +321,13 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Problem" }
-        "413": { description: The body is too large }
-        "415": { description: The body is not application/json }
+        "413":
+          description: The body is too large
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: The body is not application/json
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }

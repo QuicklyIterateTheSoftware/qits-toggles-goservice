@@ -18,6 +18,9 @@ service qits-toggles-service (qits-4661).
 
 `docs/openapi.yml` describes the five operations, who may call them, and the `qits toggles`
 commands that are generated from it.
+`internal/apigen`, the types and routes of the service, is generated from it too (qits-4859): commit
+it with the document. The release refuses stale code, and any route registered by hand that
+`openapigen.yaml` does not name with a reason.
 
 ## Reading a toggle
 
@@ -53,6 +56,7 @@ Durations are Go's (`72h`); `3d` and `P3D`, which the Java service took, are ref
 
 ```bash
 sqlc generate     # after a change in migrations/ or internal/store/queries/
+go run qits.wohlben.eu/qits-integrations-golib/openapigen generate   # after a change in docs/openapi.yml
 go vet ./...
 gotestsum --junitfile .qits-reports/go-root.xml -- -coverprofile=.qits-reports/go-cover.out ./...
 ```

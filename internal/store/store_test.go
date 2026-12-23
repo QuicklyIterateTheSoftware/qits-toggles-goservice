@@ -15,6 +15,7 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/rules"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/store"
@@ -62,8 +63,8 @@ func count(t *testing.T, pool *db.Pool, sql string) int {
 func TestReconcile(t *testing.T) {
 	s, pool := open(t, declared.Toggle{Slug: "kept", Description: "first words"}, declared.Toggle{Slug: "gone"})
 	configured := []rules.Rule{
-		{Kind: rules.User, Value: true, UserSubjects: []string{"tok-agent-a", "user-b"}},
-		{Kind: rules.Time, Value: true, AfterInstant: ptr(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))},
+		{Kind: apigen.RuleKindUser, Value: true, UserSubjects: []string{"tok-agent-a", "user-b"}},
+		{Kind: apigen.RuleKindTime, Value: true, AfterInstant: ptr(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))},
 		rules.Always(false),
 	}
 	if err := s.ReplaceRules(ctx, "kept", 0, configured); err != nil {
@@ -133,7 +134,7 @@ func TestAReplaceNeedsTheVersionThatWasRead(t *testing.T) {
 		t.Errorf("an unknown slug: %v", err)
 	}
 	// The table refuses what the check before it should have: the version does not move either.
-	if err := s.ReplaceRules(ctx, "kept", 0, []rules.Rule{{Kind: rules.User}}); err == nil {
+	if err := s.ReplaceRules(ctx, "kept", 0, []rules.Rule{{Kind: apigen.RuleKindUser}}); err == nil {
 		t.Error("a USER rule with no subjects was stored")
 	}
 	if got := find(t, s, "kept"); got.Version != 0 || got.Rules[0].Value {
