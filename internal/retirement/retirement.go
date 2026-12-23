@@ -9,20 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/store"
 )
 
 // Provider is the name the consumers' pacts are written against (contracts.provider in
 // .config/qits/release.yml).
 const Provider = "qits-toggles-service"
-
-// Why a toggle is left as it is.
-const (
-	Used         = "USED"          // a deployed pact reads it
-	Recent       = "RECENT"        // unused, but not for long enough
-	TicketOpen   = "TICKET_OPEN"   // its removal ticket is still open
-	TicketClosed = "TICKET_CLOSED" // somebody closed its removal ticket; none is filed again
-)
 
 // Report is what a run did, or on a dry run would do.
 type Report struct {
@@ -44,8 +37,9 @@ type Filed struct {
 
 // Kept is a toggle left as it is.
 type Kept struct {
-	Slug, Reason string
-	Ticket       *string
+	Slug   string
+	Reason apigen.KeptReason
+	Ticket *string
 }
 
 // Dropped is a removal ticket that is moot: its toggle is used again.
@@ -113,7 +107,7 @@ func (r *Run) Do(ctx context.Context, dryRun bool) (Report, error) {
 // ticket call and a failed write apart: only the write ends the run.
 func (r *Run) used(ctx context.Context, report *Report, t store.Stored) (callFailed, err error) {
 	if t.RemovalTicket == nil {
-		report.Kept = append(report.Kept, Kept{Slug: t.Slug, Reason: Used})
+		report.Kept = append(report.Kept, Kept{Slug: t.Slug, Reason: apigen.KeptReasonUsed})
 		return nil, nil
 	}
 	ticket := *t.RemovalTicket
@@ -138,7 +132,7 @@ func (r *Run) used(ctx context.Context, report *Report, t store.Stored) (callFai
 	if open {
 		report.Dropped = append(report.Dropped, Dropped{t.Slug, ticket})
 	} else {
-		report.Kept = append(report.Kept, Kept{Slug: t.Slug, Reason: Used})
+		report.Kept = append(report.Kept, Kept{Slug: t.Slug, Reason: apigen.KeptReasonUsed})
 	}
 	return nil, nil
 }
@@ -150,7 +144,7 @@ func (r *Run) unused(ctx context.Context, report *Report, t store.Stored) (callF
 		since = *t.LastUsedAt
 	}
 	if !since.Add(r.After).Before(report.At) {
-		report.Kept = append(report.Kept, Kept{t.Slug, Recent, t.RemovalTicket})
+		report.Kept = append(report.Kept, Kept{t.Slug, apigen.KeptReasonRecent, t.RemovalTicket})
 		return nil, nil
 	}
 	if t.RemovalTicket != nil {
@@ -159,9 +153,9 @@ func (r *Run) unused(ctx context.Context, report *Report, t store.Stored) (callF
 			return callFailed, nil
 		}
 		if status != "" {
-			reason := TicketOpen
+			reason := apigen.KeptReasonTicketOpen
 			if closed(status) {
-				reason = TicketClosed
+				reason = apigen.KeptReasonTicketClosed
 			}
 			report.Kept = append(report.Kept, Kept{t.Slug, reason, t.RemovalTicket})
 			return nil, nil

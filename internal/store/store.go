@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/rules"
 )
@@ -136,7 +137,7 @@ func (s *Store) Reconcile(ctx context.Context, toggles []declared.Toggle) (Recon
 func insertRules(ctx context.Context, q *Queries, slug string, list []rules.Rule) error {
 	for i, r := range list {
 		err := q.InsertRule(ctx, InsertRuleParams{
-			Slug: slug, Position: int32(i), Kind: r.Kind, Value: r.Value,
+			Slug: slug, Position: int32(i), Kind: r.Kind.String(), Value: r.Value,
 			UserSubjects: r.UserSubjects, AfterInstant: r.AfterInstant,
 		})
 		if err != nil {
@@ -179,9 +180,13 @@ func (s *Store) read(ctx context.Context, slug *string) ([]Stored, error) {
 				LastUsedAt: r.LastUsedAt, RemovalTicket: r.RemovalTicket,
 			})
 		}
+		kind, err := apigen.ParseRuleKind(r.Kind)
+		if err != nil {
+			return nil, err
+		}
 		t := &out[len(out)-1]
 		t.Rules = append(t.Rules, rules.Rule{
-			Kind: r.Kind, Value: r.Value, UserSubjects: r.UserSubjects, AfterInstant: r.AfterInstant,
+			Kind: kind, Value: r.Value, UserSubjects: r.UserSubjects, AfterInstant: r.AfterInstant,
 		})
 	}
 	return out, nil
@@ -231,7 +236,11 @@ func (s *Store) Evaluate(ctx context.Context, slug, origin string, decide func([
 		}
 		list := make([]rules.Rule, len(rows))
 		for i, r := range rows {
-			list[i] = rules.Rule{Kind: r.Kind, Value: r.Value, UserSubjects: r.UserSubjects, AfterInstant: r.AfterInstant}
+			kind, err := apigen.ParseRuleKind(r.Kind)
+			if err != nil {
+				return err
+			}
+			list[i] = rules.Rule{Kind: kind, Value: r.Value, UserSubjects: r.UserSubjects, AfterInstant: r.AfterInstant}
 		}
 		value, err := decide(list)
 		if err != nil {

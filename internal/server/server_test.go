@@ -210,6 +210,7 @@ func TestARun(t *testing.T) {
 		`"kept":[{"slug":"toggles-smoke","reason":"RECENT","ticket":null}],"dropped":[],"failed":[]}`,
 		"POST", runs+"?dryRun=true", s.client(), "")
 	s.want(400, "dryRun is true or false", "POST", runs+"?dryRun=perhaps", s.client(), "")
+	s.want(400, "dryRun is true or false", "POST", runs+"?dryRun=", s.client(), "")
 	if calls := s.Peers.Calls(); len(calls) != 0 {
 		t.Errorf("a dry run wrote %v", calls)
 	}

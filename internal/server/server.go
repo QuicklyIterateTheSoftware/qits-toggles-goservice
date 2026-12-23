@@ -3,21 +3,21 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"qits.wohlben.eu/qits-integrations-golib/apidocs"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-toggles-goservice/docs"
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/rules"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/store"
@@ -56,146 +56,145 @@ func Register(mux Mux, d Deps) {
 	q.Handle("GET /q/openapi", apidocs.Handler(docs.OpenAPI))
 	mux.Handle("/toggles/q/", http.StripPrefix("/toggles", q))
 
-	mux.Handle("GET /toggles/api/toggle/{slug}/boolean", d.admit(d.evaluate))
-	mux.Handle("GET /toggles/api/toggles", d.admit(d.list))
-	mux.Handle("GET /toggles/api/toggles/{slug}", d.admit(d.show))
-	mux.Handle("PUT /toggles/api/toggles/{slug}/rules", d.admit(d.replaceRules, "qits:admin", "qits:desk-admin"))
-	mux.Handle("POST /toggles/api/retirement/runs", d.admit(d.retire, "qits:system"))
+	apigen.RegisterEvaluation(mux, d, d.admit, d.failed)
+	apigen.RegisterToggles(mux, d, d.admit, d.failed)
+	apigen.RegisterRetirement(mux, d, d.admit, d.failed)
 }
 
-// admit lets a signed-in caller with one of roles in, or any signed-in caller without roles.
-// qits:system may call everything. A refused caller gets a 403 with no body, as the Java service
-// answered and its golden masters say.
-func (d Deps) admit(h http.HandlerFunc, roles ...string) http.Handler {
+// roles are who may call an operation, beside qits:system, which may call everything. None is any
+// signed-in caller.
+var roles = map[apicall.Operation][]string{
+	apigen.OpGetToggleBoolean:    {},
+	apigen.OpGetToggles:          {},
+	apigen.OpGetToggle:           {},
+	apigen.OpPutToggleRules:      {"qits:admin", "qits:desk-admin"},
+	apigen.OpRunToggleRetirement: {"qits:system"},
+}
+
+// admit is the gate of the operations. A refused caller gets a 403 with no body, as the Java
+// service answered and its golden masters say.
+func (d Deps) admit(op apicall.Operation, next http.Handler) http.Handler {
+	admitted, ok := roles[op]
+	if !ok {
+		panic("server: the operation " + op.ID + " has no roles")
+	}
+	next = asItWas(op, next)
 	return d.Auth.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims := auth.ClaimsFrom(r.Context())
-		if len(roles) > 0 && !claims.HasRole(auth.RoleSystem) && !slices.ContainsFunc(roles, claims.HasRole) {
+		if len(admitted) > 0 && !claims.HasRole(auth.RoleSystem) && !slices.ContainsFunc(admitted, claims.HasRole) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		h(w, r)
+		next.ServeHTTP(w, r)
 	}))
 }
 
-// evaluate answers for the request's call chain. httpx and auth have settled who that is: only a
-// plain service client may name the chain and whom it acts for; anyone else speaks for itself.
-func (d Deps) evaluate(w http.ResponseWriter, r *http.Request) {
-	slug, chain := r.PathValue("slug"), httpx.From(r.Context())
+// GetToggleBoolean answers for the request's call chain. httpx and auth have settled who that is:
+// only a plain service client may name the chain and whom it acts for; anyone else speaks for
+// itself.
+func (d Deps) GetToggleBoolean(ctx context.Context, call apigen.GetToggleBooleanCall) (none apigen.GetToggleBooleanAnswer, _ error) {
+	slug, chain := call.Slug(), httpx.From(ctx)
 	subject := chain.OnBehalfOf
 	if subject == "" {
-		subject = auth.ClaimsFrom(r.Context()).Subject
+		subject = auth.ClaimsFrom(ctx).Subject
 	}
-	value, err := d.Store.Evaluate(r.Context(), slug, chain.OriginTraceID, func(list []rules.Rule) (bool, error) {
+	value, err := d.Store.Evaluate(ctx, slug, chain.OriginTraceID, func(list []rules.Rule) (bool, error) {
 		return rules.Decide(list, subject, time.Now())
 	})
-	switch {
-	case errors.Is(err, store.ErrUnknown):
-		refuse(w, http.StatusBadRequest, undeclared(slug))
-	case err != nil:
-		d.fail(w, r, err)
-	default:
-		answer(w, http.StatusOK, value)
+	if errors.Is(err, store.ErrUnknown) {
+		return apigen.GetToggleBoolean400(undeclared(slug)), nil
 	}
-}
-
-func (d Deps) list(w http.ResponseWriter, r *http.Request) {
-	toggles, err := d.Store.List(r.Context())
 	if err != nil {
-		d.fail(w, r, err)
-		return
+		return none, err
 	}
-	answer(w, http.StatusOK, each(toggles, viewOf))
+	return apigen.GetToggleBoolean200(value), nil
 }
 
-func (d Deps) show(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
-	toggle, err := d.Store.Find(r.Context(), slug)
-	switch {
-	case errors.Is(err, store.ErrUnknown):
-		refuse(w, http.StatusNotFound, undeclared(slug))
-	case err != nil:
-		d.fail(w, r, err)
-	default:
-		answer(w, http.StatusOK, viewOf(toggle))
+// GetToggles is every declared toggle.
+func (d Deps) GetToggles(ctx context.Context, _ apigen.GetTogglesCall) (none apigen.GetTogglesAnswer, _ error) {
+	toggles, err := d.Store.List(ctx)
+	if err != nil {
+		return none, err
 	}
+	return apigen.GetToggles200(each(toggles, viewOf)), nil
 }
 
-func (d Deps) replaceRules(w http.ResponseWriter, r *http.Request) {
-	if sent := r.Header.Get("Content-Type"); sent != "" {
+// GetToggle is one declared toggle.
+func (d Deps) GetToggle(ctx context.Context, call apigen.GetToggleCall) (none apigen.GetToggleAnswer, _ error) {
+	toggle, err := d.Store.Find(ctx, call.Slug())
+	if errors.Is(err, store.ErrUnknown) {
+		return apigen.GetToggle404(undeclared(call.Slug())), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetToggle200(viewOf(toggle)), nil
+}
+
+// PutToggleRules replaces a toggle's rules.
+func (d Deps) PutToggleRules(ctx context.Context, call apigen.PutToggleRulesCall) (none apigen.PutToggleRulesAnswer, _ error) {
+	if sent := call.ContentType(); sent != "" {
 		if media, _, err := mime.ParseMediaType(sent); err != nil || media != "application/json" {
-			refuse(w, http.StatusUnsupportedMediaType, "the body must be application/json")
-			return
+			return apigen.PutToggleRules415(problem("the body must be application/json")), nil
 		}
 	}
-	var body rulesReplace
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil {
+	body, err := call.Body(maxBody)
+	if err != nil {
 		if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
-			refuse(w, http.StatusRequestEntityTooLarge, "the body is too large")
-			return
+			return apigen.PutToggleRules413(problem("the body is too large")), nil
 		}
-		refuse(w, http.StatusBadRequest, "the body is no rules change: "+err.Error())
-		return
+		return apigen.PutToggleRules400(problem("the body is no rules change: " + typesAsTheyWere.Replace(err.Error()))), nil
 	}
 	if body.Version == nil {
-		refuse(w, http.StatusBadRequest, "the body names no version")
-		return
+		return apigen.PutToggleRules400(problem("the body names no version")), nil
 	}
 	list, wrong := rules.Check(body.Rules)
 	if wrong != nil {
-		answer(w, http.StatusBadRequest, problem{wrong.Text, wrong.Position})
-		return
+		return apigen.PutToggleRules400(apigen.Problem{Error: wrong.Text, Position: wrong.Position}), nil
 	}
-	slug := r.PathValue("slug")
-	err := d.Store.ReplaceRules(r.Context(), slug, *body.Version, list)
+	slug := call.Slug()
+	err = d.Store.ReplaceRules(ctx, slug, *body.Version, list)
 	var toggle store.Stored
 	if err == nil {
-		d.Log.Info("rules replaced", "toggle", slug, "version", *body.Version, "by", auth.ClaimsFrom(r.Context()).Subject, "rules", len(list))
-		toggle, err = d.Store.Find(r.Context(), slug)
+		d.Log.Info("rules replaced", "toggle", slug, "version", *body.Version, "by", auth.ClaimsFrom(ctx).Subject, "rules", len(list))
+		toggle, err = d.Store.Find(ctx, slug)
 	}
 	switch {
 	case errors.Is(err, store.ErrUnknown):
-		refuse(w, http.StatusBadRequest, undeclared(slug))
+		return apigen.PutToggleRules400(undeclared(slug)), nil
 	case errors.Is(err, store.ErrStale):
-		refuse(w, http.StatusConflict, fmt.Sprintf("the rules of '%s' changed since version %d was read; reload and try again", slug, *body.Version))
+		return apigen.PutToggleRules409(problem(fmt.Sprintf("the rules of '%s' changed since version %d was read; reload and try again", slug, *body.Version))), nil
 	case err != nil:
-		d.fail(w, r, err)
-	default:
-		answer(w, http.StatusOK, viewOf(toggle))
+		return none, err
 	}
+	return apigen.PutToggleRules200(viewOf(toggle)), nil
 }
 
-func (d Deps) retire(w http.ResponseWriter, r *http.Request) {
-	dryRun := false
-	if r.URL.Query().Has("dryRun") {
-		var err error
-		if dryRun, err = strconv.ParseBool(r.URL.Query().Get("dryRun")); err != nil {
-			refuse(w, http.StatusBadRequest, "dryRun is true or false")
-			return
-		}
+// RunToggleRetirement makes a retirement run.
+func (d Deps) RunToggleRetirement(ctx context.Context, call apigen.RunToggleRetirementCall) (none apigen.RunToggleRetirementAnswer, _ error) {
+	dryRun, err := call.DryRun()
+	if err != nil {
+		return apigen.RunToggleRetirement400(problem("dryRun is true or false")), nil
 	}
 	// A caller that hangs up does not stop the run: a ticket that was filed must be recorded.
-	done, err := d.Retirement.Do(context.WithoutCancel(r.Context()), dryRun)
-	switch {
-	case errors.As(err, new(retirement.ReadFailed)):
-		refuse(w, http.StatusBadGateway, err.Error())
-	case err != nil:
-		d.fail(w, r, err)
-	default:
-		answer(w, http.StatusOK, reportOf(done))
+	done, err := d.Retirement.Do(context.WithoutCancel(ctx), dryRun != nil && *dryRun)
+	if errors.As(err, new(retirement.ReadFailed)) {
+		return apigen.RunToggleRetirement502(problem(err.Error())), nil
 	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.RunToggleRetirement200(reportOf(done)), nil
 }
 
-func undeclared(slug string) string { return "no toggle is declared as '" + slug + "'" }
+func undeclared(slug string) apigen.Problem {
+	return problem("no toggle is declared as '" + slug + "'")
+}
 
-func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
+func problem(text string) apigen.Problem { return apigen.Problem{Error: text} }
+
+// failed is the body of a 500.
+func (d Deps) failed(r *http.Request, err error) any {
 	d.Log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	refuse(w, http.StatusInternalServerError, "internal error")
-}
-
-func refuse(w http.ResponseWriter, status int, text string) { answer(w, status, problem{Error: text}) }
-
-func answer(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	return problem("internal error")
 }
