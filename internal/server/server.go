@@ -193,7 +193,7 @@ func undeclared(slug string) apigen.Problem {
 	return problem("no toggle is declared as '" + slug + "'")
 }
 
-func problem(text string) apigen.Problem { return apigen.Problem{Error: text} }
+func problem(text string) apigen.Problem { return apigen.Problem{Error: text, Position: nil} }
 
 // failed is the body of a 500.
 func (d Deps) failed(r *http.Request, err error) any {
