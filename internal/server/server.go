@@ -56,10 +56,13 @@ func Register(mux Mux, d Deps) {
 	q.Handle("GET /q/openapi", apidocs.Handler(docs.OpenAPI))
 	mux.Handle("/toggles/q/", http.StripPrefix("/toggles", q))
 
-	apigen.RegisterEvaluation(mux, d, d.admit, d.failed)
-	apigen.RegisterToggles(mux, d, d.admit, d.failed)
-	apigen.RegisterRetirement(mux, d, d.admit, d.failed)
+	apigen.RegisterEvaluation(mux, d, d.admit, d.failed, wire)
+	apigen.RegisterToggles(mux, d, d.admit, d.failed, wire)
+	apigen.RegisterRetirement(mux, d, d.admit, d.failed, wire)
 }
+
+// wire is how callers know this service: text after a rules change's body is left unread.
+var wire = apicall.Options{TextAfterBody: true}
 
 // roles are who may call an operation, beside qits:system, which may call everything. None is any
 // signed-in caller.
@@ -78,7 +81,6 @@ func (d Deps) admit(op apicall.Operation, next http.Handler) http.Handler {
 	if !ok {
 		panic("server: the operation " + op.ID + " has no roles")
 	}
-	next = asItWas(op, next)
 	return d.Auth.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims := auth.ClaimsFrom(r.Context())
 		if len(admitted) > 0 && !claims.HasRole(auth.RoleSystem) && !slices.ContainsFunc(admitted, claims.HasRole) {

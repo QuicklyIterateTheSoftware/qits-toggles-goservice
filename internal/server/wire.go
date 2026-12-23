@@ -1,16 +1,9 @@
 package server
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"io"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
-
-	"qits.wohlben.eu/qits-integrations-golib/apicall"
 
 	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
@@ -78,46 +71,3 @@ func each[A, B any](in []A, f func(A) B) []B {
 // callers saw these names before the types were generated.
 var typesAsTheyWere = strings.NewReplacer("apigen.RulesReplace", "server.rulesReplace", "RulesReplace.", "rulesReplace.",
 	"apigen.RuleSent", "rules.Sent")
-
-// asItWas keeps what callers see where apicall reads a request in another way: it takes an empty
-// parameter for an absent one, and refuses a body that goes on after its JSON.
-func asItWas(op apicall.Operation, next http.Handler) http.Handler {
-	switch op {
-	case apigen.OpRunToggleRetirement:
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			q := r.URL.Query()
-			if _, err := strconv.ParseBool(q.Get("dryRun")); err != nil && q.Has("dryRun") {
-				// An empty one is refused too, and starts no run.
-				r = r.Clone(r.Context())
-				q.Set("dryRun", "neither")
-				r.URL.RawQuery = q.Encode()
-			}
-			next.ServeHTTP(w, r)
-		})
-	case apigen.OpPutToggleRules:
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = io.NopCloser(&firstValue{body: http.MaxBytesReader(w, r.Body, maxBody)})
-			next.ServeHTTP(w, r)
-		})
-	}
-	return next
-}
-
-// firstValue is the first JSON value of body, and the error of reading it.
-type firstValue struct {
-	body  io.Reader
-	value *bytes.Reader
-}
-
-func (f *firstValue) Read(p []byte) (int, error) {
-	if f.value == nil {
-		var value json.RawMessage
-		if err := json.NewDecoder(f.body).Decode(&value); err == io.EOF {
-			return 0, errors.New("EOF") // no body, which is not the end of one
-		} else if err != nil {
-			return 0, err
-		}
-		f.value = bytes.NewReader(value)
-	}
-	return f.value.Read(p)
-}

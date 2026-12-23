@@ -387,11 +387,12 @@ type RetirementEndpoints interface {
 }
 
 // RegisterRetirement registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterRetirement(mux apicall.Mux, h RetirementEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterRetirement(mux apicall.Mux, h RetirementEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpRunToggleRetirement.Pattern, gate(OpRunToggleRetirement, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.RunToggleRetirement(ctx, RunToggleRetirementCall{c})
 		return a.isRunToggleRetirementAnswer, err
-	})))
+	}, options...)))
 }
 
 // EvaluationEndpoints are the operations of the tag Evaluation.
@@ -402,11 +403,12 @@ type EvaluationEndpoints interface {
 }
 
 // RegisterEvaluation registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterEvaluation(mux apicall.Mux, h EvaluationEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterEvaluation(mux apicall.Mux, h EvaluationEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpGetToggleBoolean.Pattern, gate(OpGetToggleBoolean, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetToggleBoolean(ctx, GetToggleBooleanCall{c})
 		return a.isGetToggleBooleanAnswer, err
-	})))
+	}, options...)))
 }
 
 // TogglesEndpoints are the operations of the tag Toggles.
@@ -423,17 +425,18 @@ type TogglesEndpoints interface {
 }
 
 // RegisterToggles registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterToggles(mux apicall.Mux, h TogglesEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterToggles(mux apicall.Mux, h TogglesEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpGetToggles.Pattern, gate(OpGetToggles, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetToggles(ctx, GetTogglesCall{c})
 		return a.isGetTogglesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpGetToggle.Pattern, gate(OpGetToggle, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetToggle(ctx, GetToggleCall{c})
 		return a.isGetToggleAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpPutToggleRules.Pattern, gate(OpPutToggleRules, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.PutToggleRules(ctx, PutToggleRulesCall{c})
 		return a.isPutToggleRulesAnswer, err
-	})))
+	}, options...)))
 }
