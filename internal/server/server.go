@@ -62,7 +62,7 @@ func Register(mux Mux, d Deps) {
 }
 
 // wire is how callers know this service: text after a rules change's body is left unread.
-var wire = apicall.Options{TextAfterBody: true}
+var wire = apicall.Options{TextAfterBody: true, ShortBooleans: true}
 
 // roles are who may call an operation, beside qits:system, which may call everything. None is any
 // signed-in caller.
