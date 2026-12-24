@@ -14,9 +14,10 @@ import (
 // The good answers are in the consumer pacts (internal/contracts). These are the bad ones.
 func TestBadAnswersOfAPeer(t *testing.T) {
 	var status int
-	var body string
+	var body, path string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		path = r.URL.Path
 		w.WriteHeader(status)
 		fmt.Fprint(w, body)
 	}))
@@ -40,7 +41,8 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 		{interactions, 200, `{"pacts":null}`, "no pacts[]"},
 		{file, 403, "", "could not file a ticket in project qits: POST " + srv.URL + "/projects/api/work answered HTTP 403"},
 		{file, 201, "nonsense", "answered no JSON"},
-		{file, 201, `{"id":" "}`, "answered no id"},
+		{file, 201, `{"qualifiedId":" "}`, "answered no qualified id"},
+		{file, 201, `{"id":"00000000-0000-4000-8000-000000000001","qualifiedId":null}`, "answered no qualified id"},
 		{read, 500, strings.Repeat("ä", 201), strings.Repeat("ä", 200) + "…"},
 		{read, 200, "{}", "no status of ticket qits-1"},
 		{comment, 400, "", "could not comment on ticket qits-1: POST " + srv.URL + "/projects/api/work/qits-1/comments answered HTTP 400"},
@@ -56,9 +58,16 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 	if got, err := c.Interactions(ctx, Provider); err != nil || len(got) != 0 {
 		t.Errorf("no deployed pact: %v, %v", got, err)
 	}
-	status, body = 201, `{"id":"00000000-0000-4000-8000-000000000001"}`
-	if got, err := c.File(ctx, "qits", "t", "i", "d"); err != nil || got != "00000000-0000-4000-8000-000000000001" {
-		t.Errorf("a ticket with no qualified id: %q, %v", got, err)
+	status, body = 201, `{"qualifiedId":"qits-7"}`
+	if got, err := c.File(ctx, "qits", "t", "i", "d"); err != nil || got != "qits-7" {
+		t.Errorf("a filed ticket: %q, %v", got, err)
+	}
+	// The stored ticket goes into the path as it is: a UUID from an answer without a qualified id too.
+	status, body = 200, `{"status":"REPORTED"}`
+	for _, ticket := range []string{"qits-7", "00000000-0000-4000-8000-000000000001"} {
+		if got, err := c.Status(ctx, ticket); err != nil || got != "REPORTED" || path != "/projects/api/work/"+ticket {
+			t.Errorf("%s: %q, %v, asked %s", ticket, got, err, path)
+		}
 	}
 	status, body = 404, ""
 	if got, err := c.Status(ctx, "qits-1"); err != nil || got != "" {

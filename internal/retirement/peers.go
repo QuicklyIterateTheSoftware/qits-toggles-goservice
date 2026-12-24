@@ -25,7 +25,7 @@ type Interaction struct {
 type Peers interface {
 	// Interactions are those of every deployed consumer's pact on provider, from qits-maintenance.
 	Interactions(ctx context.Context, provider string) ([]Interaction, error)
-	// File files a maintenance ticket in qits-projects and answers its id.
+	// File files a maintenance ticket in qits-projects and answers its qualified id.
 	File(ctx context.Context, project, title, impetus, description string) (string, error)
 	// Status is a ticket's status, or "" when qits-projects no longer has the ticket.
 	Status(ctx context.Context, ticket string) (string, error)
@@ -138,16 +138,14 @@ func (c *Client) File(ctx context.Context, project, title, impetus, description 
 	if !got.ok() {
 		return "", failed("file a ticket in project "+project, http.MethodPost, url, got)
 	}
-	var made struct{ ID, QualifiedID string }
+	var made struct{ QualifiedID string }
 	if err := json.Unmarshal(got.body, &made); err != nil {
 		return "", fmt.Errorf("qits-projects answered no JSON: %s", got.brief())
 	}
-	for _, id := range []string{made.QualifiedID, made.ID} {
-		if strings.TrimSpace(id) != "" {
-			return id, nil
-		}
+	if strings.TrimSpace(made.QualifiedID) == "" {
+		return "", fmt.Errorf("qits-projects filed a ticket and answered no qualified id: %s", got.brief())
 	}
-	return "", fmt.Errorf("qits-projects filed a ticket and answered no id: %s", got.brief())
+	return made.QualifiedID, nil
 }
 
 func (c *Client) Status(ctx context.Context, ticket string) (string, error) {

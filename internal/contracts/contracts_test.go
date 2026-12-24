@@ -224,7 +224,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		maintenance.Pact(t, consumer, nil, read),
 		projects.Pact(t, consumer, nil,
-			row("a project exists", "createWork", []string{"id", "qualifiedId"},
+			row("a project exists", "createWork", []string{"qualifiedId"},
 				func(ctx context.Context, c *retirement.Client, op contracts.Operation) error {
 					var sent struct{ Title, Impetus, Description string }
 					if err := json.Unmarshal(op.Body, &sent); err != nil {
