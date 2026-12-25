@@ -11,9 +11,11 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
@@ -21,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
+	"qits.wohlben.eu/qits-toggles-goservice/internal/announce"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/config"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/ingress"
@@ -98,16 +101,45 @@ func runService(ctx context.Context, listening func(plain, secure net.Addr)) err
 	if _, err := db.Migrate(ctx, pool, migrations.FS, db.MigrateOptions{}); err != nil {
 		return fmt.Errorf("migrate the database: %w", err)
 	}
+	events, err := openEventstreamDB(ctx)
+	if err != nil {
+		return err
+	}
+	defer events.Close()
+	bus, err := eventstream.New(eventstream.Options{
+		Tokens:    tokens,
+		Client:    httpx.NewClient(nil),
+		DB:        events,
+		Logger:    telemetry.Logger("eventstream"),
+		Publisher: appName,
+	})
+	if err != nil {
+		return err
+	}
 	toggles := store.Open(pool)
+	announcer := announce.New(toggles, bus.Publish, log)
+	toggles.OnChange = announcer.Changed
 	done, err := toggles.Reconcile(ctx, declared.Toggles)
 	if err != nil {
 		return fmt.Errorf("reconcile the declared toggles: %w", err)
 	}
 	log.Info("toggles reconciled", "created", done.Created, "kept", done.Kept, "deleted", done.Deleted)
-	go toggles.KeepPurging(ctx, cfg.FreezeTTL, time.Minute, log)
+
+	// These go on until the last request is answered, since that one may change rules. They end
+	// before the databases close.
+	work, stop := context.WithCancel(context.WithoutCancel(ctx))
+	var working sync.WaitGroup
+	defer func() {
+		stop()
+		working.Wait()
+	}()
+	working.Go(func() { toggles.KeepPurging(work, cfg.FreezeTTL, time.Minute, log) })
+	working.Go(func() { bus.Run(work) })
+	working.Go(func() { announcer.Run(work) })
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
+	probes.AddReadiness("eventstream database", events.Ping)
 	if certificate != nil {
 		probes.AddReadiness("public-certificate", func(context.Context) error {
 			if !certificate.Ready() {
@@ -160,6 +192,23 @@ func runService(ctx context.Context, listening func(plain, secure net.Addr)) err
 		listening(plain.Addr(), secure)
 	}
 	return tlsserve.Serve(ctx, handler, opts)
+}
+
+// openEventstreamDB is the migrated database of the event library: what qits-events did not take yet.
+func openEventstreamDB(ctx context.Context) (*db.Pool, error) {
+	cfg, err := db.ConfigFromPrefix("QITS_RESOURCE_EVENTSTREAM")
+	if err != nil {
+		return nil, fmt.Errorf("the eventstream database: %w", err)
+	}
+	pool, err := db.Open(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("open the eventstream database: %w", err)
+	}
+	if _, err := db.Migrate(ctx, pool, eventstream.Migrations, db.MigrateOptions{}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate the eventstream database: %w", err)
+	}
+	return pool, nil
 }
 
 func certificateFromEnv(cfg config.Config, tokens tlscert.TokenSource) (*tlscert.Holder, error) {

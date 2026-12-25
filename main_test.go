@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -111,6 +113,9 @@ func serviceEnv(t *testing.T, dsn, idpURL string) {
 		"QITS_TLS_ADDR":                   "127.0.0.1:0",
 		"QITS_CERTIFICATES_CLIENT_URL":    "https://127.0.0.1:1/a1",
 		"QITS_RESOURCE_DB_URL":            dsn,
+		"QITS_RESOURCE_EVENTSTREAM_URL":   tempDB(t),
+		"QITS_EVENTSTREAM_ENABLED":        "true",
+		"QITS_EVENTS_URL":                 "http://127.0.0.1:1",
 		"QITS_RESOURCE_IDP_CLIENT_ID":     "test-client",
 		"QITS_RESOURCE_IDP_CLIENT_SECRET": "test-secret",
 		"QITS_RESOURCE_IDP_URL":           idpURL,
@@ -136,6 +141,10 @@ func TestTheServiceDoesNotStart(t *testing.T) {
 		{name: "half a certificate pair", env: map[string]string{tlscert.EnvCertFile: cert}, want: "half a certificate pair"},
 		{name: "database", dsn: missingDB, want: "open the database"},
 		{name: "migrations", dsn: func(t *testing.T) string { return tempDB(t, "CREATE TABLE schema_migrations (unexpected int)") }, want: "migrate the database"},
+		{name: "no eventstream database", env: map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": ""}, want: "QITS_RESOURCE_EVENTSTREAM_URL is not set"},
+		{name: "eventstream database", env: map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": missingDB(t)}, want: "open the eventstream database"},
+		{name: "eventstream migrations", env: map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": tempDB(t, "CREATE TABLE schema_migrations (unexpected int)")}, want: "migrate the eventstream database"},
+		{name: "address of qits-events", env: map[string]string{"QITS_EVENTS_URL": "ftp://events.example.test"}, want: "not http or https"},
 		{name: "reconcile", dsn: func(t *testing.T) string {
 			dsn := tempDB(t)
 			serviceEnv(t, dsn, "http://127.0.0.1:1/idp")
@@ -265,6 +274,8 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 	t.Setenv(tlscert.EnvKeyFile, key)
 	t.Setenv(tlscert.EnvServedHosts, servedHost)
 	t.Setenv("QITS_TOGGLES_MAINTENANCE_URL", "http://127.0.0.1:1/maintenance")
+	events := testkit.NewEvents(t)
+	t.Setenv("QITS_EVENTS_URL", events.URL)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -289,6 +300,7 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: servedHost}, //nolint:gosec // self-signed test certificate
 	}}
 	person, service := idp.Mint(t, "a-person", "qits:user"), idp.Mint(t, "dev-qits-consumer", "qits:system")
+	admin := idp.Mint(t, "an-admin", "qits:admin")
 	host := map[string]string{"Host": servedHost}
 	for _, tc := range []struct {
 		name, method, url, token string
@@ -309,6 +321,10 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 			t.Errorf("%s = %d %s, want %d with %s", tc.name, code, body, tc.want, tc.body)
 		}
 	}
+	newRules := `{"version":0,"rules":[{"kind":"STATIC","value":true}]}`
+	if code, body := call(t, client, "PUT", plain+"/toggles/api/toggles/toggles-smoke/rules", admin, nil, newRules); code != 200 {
+		t.Errorf("new rules = %d %s", code, body)
+	}
 	cancel()
 	select {
 	case err := <-ended:
@@ -317,6 +333,18 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("it does not stop")
+	}
+	// Nothing is left behind: the stop publishes what the loop did not come to.
+	var changes []string
+	for _, e := range events.Take() {
+		var payload struct{ Slug, Change string }
+		if err := json.Unmarshal([]byte(e.Payload), &payload); err != nil {
+			t.Fatal(err)
+		}
+		changes = append(changes, e.Name+" "+payload.Slug+" "+payload.Change)
+	}
+	if want := []string{"ToggleChanged toggles-smoke CREATED", "ToggleChanged toggles-smoke RULES"}; !slices.Equal(changes, want) {
+		t.Errorf("published %v, want %v", changes, want)
 	}
 }
 

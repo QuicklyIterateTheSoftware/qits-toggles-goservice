@@ -15,5 +15,5 @@ update_order: start-first
 
 memory: 256m
 
-# A fresh database, qits_toggles_goservice, and this application's own idp client.
-resources: postgresql:db, idp:client
+# The database qits_toggles_goservice, that of the event library, and this application's own idp client.
+resources: postgresql:db, postgresql:eventstream:qits_toggles_goservice_eventstream, idp:client

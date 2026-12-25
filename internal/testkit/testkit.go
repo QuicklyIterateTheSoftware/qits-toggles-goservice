@@ -24,6 +24,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
+	"qits.wohlben.eu/qits-toggles-goservice/internal/announce"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/server"
@@ -59,17 +60,21 @@ type Env struct {
 	Store *store.Store
 	Peers *Peers
 	Idp   *Idp
+
+	Events    *Events
+	Announcer *announce.Announcer // does not run; a test calls its PublishAll
 }
 
 // Start runs the service.
 func Start(t *testing.T) *Env {
 	t.Helper()
 	pool := OpenDB(t)
-	e := &Env{Pool: pool, Store: store.Open(pool), Peers: &Peers{}, Idp: NewIdp(t)}
+	e := &Env{Pool: pool, Store: store.Open(pool), Peers: &Peers{}, Idp: NewIdp(t), Events: NewEvents(t)}
 	e.Reset(t)
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
 	log := slog.New(slog.DiscardHandler)
+	e.Announcer = announce.New(e.Store, e.Events.Bus(t, pool).Publish, log)
 	srv := httptest.NewServer(server.New(server.Deps{
 		Auth:       &auth.Validator{IdpURL: e.Idp.URL},
 		Store:      e.Store,
@@ -80,6 +85,15 @@ func Start(t *testing.T) *Env {
 	t.Cleanup(srv.Close)
 	e.URL = srv.URL
 	return e
+}
+
+// Published publishes what is announced, and answers what arrived since the last call.
+func (e *Env) Published(t *testing.T) []Sent {
+	t.Helper()
+	if err := e.Announcer.PublishAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return e.Events.Take()
 }
 
 // Reset goes back to the declared toggles, fresh, and to peers that know nothing.
@@ -208,6 +222,10 @@ func NewIdp(t testing.TB) *Idp {
 			"issuer":   idp.URL,
 			"jwks_uri": idp.URL + "/jwks",
 		})
+	})
+	mux.HandleFunc("POST /idp/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "test", "expires_in": 3600})
 	})
 	mux.HandleFunc("GET /idp/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
