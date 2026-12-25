@@ -14,6 +14,7 @@ import (
 
 // Interaction is one interaction of a deployed consumer's pact.
 type Interaction struct {
+	Consumer       string `json:"-"` // the consumer's repository, which its pact names once
 	Path           string `json:"path"`
 	OperationID    string `json:"operationId"`
 	ProviderStates []struct {
@@ -109,7 +110,8 @@ func (c *Client) Interactions(ctx context.Context, provider string) ([]Interacti
 	}
 	var held struct {
 		Pacts []struct {
-			Interactions []Interaction `json:"interactions"`
+			ConsumerRepository string        `json:"consumerRepository"`
+			Interactions       []Interaction `json:"interactions"`
 		} `json:"pacts"`
 	}
 	if err := json.Unmarshal(got.body, &held); err != nil {
@@ -120,7 +122,10 @@ func (c *Client) Interactions(ctx context.Context, provider string) ([]Interacti
 	}
 	var out []Interaction
 	for _, p := range held.Pacts {
-		out = append(out, p.Interactions...)
+		for _, i := range p.Interactions {
+			i.Consumer = p.ConsumerRepository
+			out = append(out, i)
+		}
 	}
 	return out, nil
 }

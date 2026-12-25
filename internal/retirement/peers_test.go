@@ -58,6 +58,10 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 	if got, err := c.Interactions(ctx, Provider); err != nil || len(got) != 0 {
 		t.Errorf("no deployed pact: %v, %v", got, err)
 	}
+	status, body = 200, `{"pacts":[{"consumerRepository":"a-service","interactions":[{"path":"/1"},{"path":"/2"}]},{"consumerRepository":"b-service","interactions":[{"path":"/3"}]}]}`
+	if got, err := c.Interactions(ctx, Provider); err != nil || fmt.Sprint(got) != "[{a-service /1  []} {a-service /2  []} {b-service /3  []}]" {
+		t.Errorf("whose interactions they are: %v, %v", got, err)
+	}
 	status, body = 201, `{"qualifiedId":"qits-7"}`
 	if got, err := c.File(ctx, "qits", "t", "i", "d"); err != nil || got != "qits-7" {
 		t.Errorf("a filed ticket: %q, %v", got, err)

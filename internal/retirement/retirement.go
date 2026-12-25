@@ -17,6 +17,10 @@ import (
 // .config/qits/release.yml).
 const Provider = "qits-toggles-service"
 
+// readsAnyToggle is the consumer whose pact is no use of the toggle it names: qits-deployments reads
+// whichever toggle a held deployment waits for (qits-5209), and its pact has to name some declared one.
+const readsAnyToggle = "qits-deployments-goservice"
+
 // Report is what a run did, or on a dry run would do.
 type Report struct {
 	DryRun  bool
@@ -185,10 +189,14 @@ var (
 )
 
 // evaluated are the slugs that evaluations name: in the path, else in the provider state's param.
-// Pacts on the configuration (the landing app's, the CLI's) keep no toggle alive.
+// Pacts on the configuration (the landing app's, the CLI's) and that of readsAnyToggle keep no
+// toggle alive.
 func evaluated(interactions []Interaction) map[string]bool {
 	slugs := map[string]bool{}
 	for _, i := range interactions {
+		if i.Consumer == readsAnyToggle {
+			continue
+		}
 		if m := evaluation.FindStringSubmatch(i.Path); m != nil {
 			slugs[m[1]] = true
 			continue

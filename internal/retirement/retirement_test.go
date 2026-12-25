@@ -192,6 +192,8 @@ func TestWhatCountsAsUse(t *testing.T) {
 		{"a state with no text", with(state(7), "", "getToggleBoolean"), false},
 		{"a read of its rules", with(state(slug), "/toggles/api/toggles/"+slug, "getToggle"), false},
 		{"a change of its rules", with(state(slug), "/toggles/api/toggles/"+slug+"/rules", "putToggleRules"), false},
+		{"the pact of a service that reads any toggle", Interaction{Consumer: "qits-deployments-goservice", Path: path}, false},
+		{"the same pact of another service", Interaction{Consumer: "qits-release-service", Path: path}, true},
 		{"another toggle", Interaction{Path: "/toggles/api/toggle/another/boolean"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
