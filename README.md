@@ -14,7 +14,8 @@ service qits-toggles-service (qits-4661).
   given to every later call of the chain for an hour, whatever the rules say by then. The subject is
   the user the chain acts for, else the caller. Only a plain service client may name the chain
   (`X-Qits-Origin-Trace-Id`) and its user (`X-Qits-On-Behalf-Of`); qits-integrations-golib decides that.
-- **No events.** The service publishes and consumes none.
+- **One event, `ToggleChanged`.** It says that a toggle's value can have changed, and never which
+  value: that depends on who asks. See below. The service consumes no events.
 
 `docs/openapi.yml` describes the five operations, who may call them, and the `qits toggles`
 commands that are generated from it.
@@ -32,6 +33,28 @@ A read takes one statement for a chain that has its answer and two for a new one
 away, a call waits for it for up to half a minute, as in the Java service, and then answers 500. A caller
 that gives up earlier (the Go client after 2 s) ends the wait.
 
+## The event ToggleChanged
+
+```json
+{"slug": "toggles-smoke", "version": 3, "change": "TIME", "changedAt": "2026-12-25T08:00:00Z"}
+```
+
+| `change` | When |
+| --- | --- |
+| `CREATED` | a newly declared toggle was created at the start |
+| `RULES` | its rules were replaced |
+| `TIME` | the instant of one of its TIME rules came; `changedAt` is that instant |
+| `DELETED` | it is no longer declared. `version` is absent |
+
+- **A consumer reads the value again, in a call chain of its own.** A chain that already has an
+  answer keeps it. Events can repeat, and one of a restart comes late.
+- **None is lost.** The row in `toggle_announcement` is written in the transaction of the change and
+  deleted after the publish, which always uses the row's id. A failed one is tried again after 5 s,
+  doubled up to 5 min.
+- **TIME never comes early.** A timer runs to the next instant, and there is none without a TIME rule
+  ahead. `toggle_time_mark` holds up to when all is announced, so an instant that passed while the
+  service was down is announced at the start, and two instances announce it once.
+
 ## Retiring a toggle
 
 qits-orchestrator's nightly gc calls `POST /toggles/api/retirement/runs`. The run asks
@@ -39,6 +62,9 @@ qits-maintenance which toggles the deployed pacts read. One that none has read f
 maintenance ticket "remove toggle `<slug>`" in qits-projects. A ticket that somebody closed is not
 filed again; one whose toggle is used again is dropped. When qits-maintenance does not answer, the
 run answers 502 and decides nothing.
+
+The pact of qits-deployments-goservice does not count: that service reads whichever toggle a held
+deployment waits for, so the one its pact names says nothing.
 
 ## Settings
 
