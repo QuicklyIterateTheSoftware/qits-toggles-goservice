@@ -2,6 +2,7 @@
   "formatVersion": 1,
   "provider": "qits-toggles",
   "publishesRecorded": true,
+  "payloadsRecorded": true,
   "states": [
     {
       "name": "a toggle has an open removal ticket, asked by an admin",
@@ -139,7 +140,23 @@
             ],
             "strings": [],
             "listFilteredTo": null
-          }
+          },
+          "publishes": [
+            "ToggleChanged"
+          ],
+          "events": [
+            {
+              "name": "ToggleChanged",
+              "file": "a-toggle-is-declared-asked-by-an-admin/putToggleRules.ToggleChanged.json",
+              "frozen": {
+                "ids": [],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": []
+              }
+            }
+          ]
         }
       ]
     },
@@ -416,6 +433,56 @@
             "instants": [],
             "strings": [],
             "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "a-time-rule-reaches-its-instant",
+      "events": [
+        {
+          "name": "ToggleChanged",
+          "file": "events/a-time-rule-reaches-its-instant.ToggleChanged.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.changedAt"
+            ],
+            "strings": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a-toggle-is-created",
+      "events": [
+        {
+          "name": "ToggleChanged",
+          "file": "events/a-toggle-is-created.ToggleChanged.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.changedAt"
+            ],
+            "strings": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "a-toggle-is-deleted",
+      "events": [
+        {
+          "name": "ToggleChanged",
+          "file": "events/a-toggle-is-deleted.ToggleChanged.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.changedAt"
+            ],
+            "strings": []
           }
         }
       ]

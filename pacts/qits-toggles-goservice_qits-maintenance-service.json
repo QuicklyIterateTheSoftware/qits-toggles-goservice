@@ -61,6 +61,7 @@
           "content": {
             "pacts": [
               {
+                "consumerRepository": "contract-service",
                 "interactions": [
                   {
                     "operationId": "getThing",
@@ -86,6 +87,14 @@
                 {
                   "match": "type",
                   "min": 0
+                }
+              ]
+            },
+            "$.pacts[*].consumerRepository": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
                 }
               ]
             },

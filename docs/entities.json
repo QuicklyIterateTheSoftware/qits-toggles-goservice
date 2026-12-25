@@ -38,6 +38,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleAnnouncement",
+      "table": "toggle_announcement",
+      "marking": "technical",
+      "reason": "a ToggleChanged event that is not published yet",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleFreeze",
       "table": "toggle_freeze",
       "marking": "technical",
@@ -81,6 +91,16 @@
           "cardinality": "single"
         }
       ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleTimeMark",
+      "table": "toggle_time_mark",
+      "marking": "technical",
+      "reason": "up to when the instants of TIME rules are announced",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-toggles-goservice/internal/store.ToggleUsage",

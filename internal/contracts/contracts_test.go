@@ -12,11 +12,14 @@ import (
 	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/pact-foundation/pact-go/v2/models"
 	"github.com/pact-foundation/pact-go/v2/provider"
 
 	certificatesgoldenmasters "qits.wohlben.eu/qits-certificates-golden-masters"
+	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
+	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
@@ -27,6 +30,7 @@ import (
 	maintenancegoldenmasters "qits.wohlben.eu/qits-maintenance-golden-masters"
 	projectsgoldenmasters "qits.wohlben.eu/qits-projects-goservice-golden-masters"
 
+	"qits.wohlben.eu/qits-toggles-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/declared"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/retirement"
 	"qits.wohlben.eu/qits-toggles-goservice/internal/rules"
@@ -130,14 +134,63 @@ func TestOpenAPI(t *testing.T) {
 	}})
 }
 
+// golden is how the golden masters are recorded, and how the pacts on the event are verified. The
+// announcer does not run beside it: each look at the events publishes first what is announced.
+func golden(t *testing.T, env *testkit.Env, url string) contracts.GoldenOptions {
+	return contracts.GoldenOptions{
+		BaseURL: url,
+		Setup:   setUp(env),
+		PublishedEvents: func() []contracts.PublishedEvent {
+			var out []contracts.PublishedEvent
+			for _, e := range env.Published(t) {
+				out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: json.RawMessage(e.Payload)})
+			}
+			return out
+		},
+		Scenarios: scenarios(t, env),
+	}
+}
+
+// scenarios are the changes no request makes. That of the rules is the event of putToggleRules.
+func scenarios(t *testing.T, env *testkit.Env) []contracts.EventScenario {
+	none := []declared.Toggle{}
+	scenario := func(name string, before, change func(context.Context) error) contracts.EventScenario {
+		return contracts.EventScenario{Name: name, Run: func(ctx context.Context) error {
+			env.Reset(t)
+			if err := before(ctx); err != nil {
+				return err
+			}
+			env.Published(t)
+			return change(ctx)
+		}}
+	}
+	reconcile := func(toggles []declared.Toggle) func(context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := env.Store.Reconcile(ctx, toggles)
+			return err
+		}
+	}
+	instant := time.Now().Add(time.Hour)
+	return []contracts.EventScenario{
+		scenario("a-toggle-is-created", reconcile(none), reconcile(declared.Toggles)),
+		scenario("a-toggle-is-deleted", reconcile(declared.Toggles), reconcile(none)),
+		scenario("a-time-rule-reaches-its-instant", func(ctx context.Context) error {
+			return env.Store.ReplaceRules(ctx, smoke, 0, []rules.Rule{
+				{Kind: apigen.RuleKindTime, Value: true, AfterInstant: &instant}, rules.Always(false),
+			})
+		}, func(ctx context.Context) error {
+			env.Store.Now = func() time.Time { return instant }
+			defer func() { env.Store.Now = time.Now }()
+			_, _, err := env.Store.AnnounceMoments(ctx)
+			return err
+		}),
+	}
+}
+
 // TestGoldenMasters replays the recordings of the service.
 func TestGoldenMasters(t *testing.T) {
 	env, url := start(t)
-	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
-		BaseURL:   url,
-		Setup:     setUp(env),
-		Published: func() []string { return nil }, // the service publishes no events
-	})
+	contracts.CheckGoldenMasters(t, golden(t, env, url))
 }
 
 func TestRoles(t *testing.T) {
@@ -170,6 +223,7 @@ func TestConsumerPacts(t *testing.T) {
 	contracts.Verify(t, contracts.Options{
 		Provider: retirement.Provider, DeployedPactsDir: dir,
 		Required: true,
+		Golden:   golden(t, env, url),
 		Request:  provider.VerifyRequest{ProviderBaseURL: url, StateHandlers: handlers},
 	})
 }
@@ -206,10 +260,10 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	}
 
 	read := row("a provider whose deployed consumers call it", "listDeployedPactInteractions",
-		[]string{"pacts[].interactions[].path", "pacts[].interactions[].operationId"},
+		[]string{"pacts[].consumerRepository", "pacts[].interactions[].path", "pacts[].interactions[].operationId"},
 		func(ctx context.Context, c *retirement.Client, op contracts.Operation) error {
 			got, err := c.Interactions(ctx, op.Params["provider"])
-			if err == nil && (len(got) != 1 || got[0].Path == "" || got[0].OperationID == "") {
+			if err == nil && (len(got) != 1 || got[0].Consumer == "" || got[0].Path == "" || got[0].OperationID == "") {
 				err = fmt.Errorf("read %+v", got)
 			}
 			return err
@@ -222,6 +276,8 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			IntrospectToken: auth.PactIntrospectToken, IntrospectSession: auth.PactIntrospectSession,
 		}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
+		// It publishes and listens to nothing, so there is no catch-up to read.
+		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody}),
 		maintenance.Pact(t, consumer, nil, read),
 		projects.Pact(t, consumer, nil,
 			row("a project exists", "createWork", []string{"qualifiedId"},
@@ -276,10 +332,12 @@ func entityDocs(t *testing.T) entitydocs.Options {
 		DSN:   pgtest.DSN(t),
 		Units: []entitydocs.Unit{{Name: "toggles", Schema: "migrations"}},
 		Tables: map[string]entitydocs.Marking{
-			"toggle":        views,
-			"toggle_rule":   views,
-			"toggle_usage":  views,
-			"toggle_freeze": entitydocs.Technical("a call chain's first answer, kept for an hour"),
+			"toggle":              views,
+			"toggle_rule":         views,
+			"toggle_usage":        views,
+			"toggle_freeze":       entitydocs.Technical("a call chain's first answer, kept for an hour"),
+			"toggle_announcement": entitydocs.Technical("a ToggleChanged event that is not published yet"),
+			"toggle_time_mark":    entitydocs.Technical("up to when the instants of TIME rules are announced"),
 		},
 	}
 }
