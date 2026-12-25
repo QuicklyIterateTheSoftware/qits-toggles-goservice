@@ -22,6 +22,7 @@ type Config struct {
 	RetireProject  string        // QITS_TOGGLES_RETIRE_PROJECT: where the removal tickets go
 	MaintenanceURL string        // QITS_TOGGLES_MAINTENANCE_URL
 	ProjectsURL    string        // QITS_TOGGLES_PROJECTS_URL
+	DeploymentsURL string        // QITS_TOGGLES_DEPLOYMENTS_URL
 }
 
 // Load reads the environment. QITS_DOMAIN has no default.
@@ -37,6 +38,7 @@ func Load() (Config, error) {
 		RetireProject:  text("QITS_TOGGLES_RETIRE_PROJECT", "qits"),
 		MaintenanceURL: strings.TrimRight(text("QITS_TOGGLES_MAINTENANCE_URL", "https://maintenance.qits."+domain+"/maintenance"), "/"),
 		ProjectsURL:    strings.TrimRight(text("QITS_TOGGLES_PROJECTS_URL", "https://projects.qits."+domain+"/projects"), "/"),
+		DeploymentsURL: strings.TrimRight(text("QITS_TOGGLES_DEPLOYMENTS_URL", "https://deployments.qits."+domain+"/deployments"), "/"),
 	}
 	for key, into := range map[string]*bool{
 		"QITS_INGRESS_TLS_ENABLED": &c.TLS, "QITS_INGRESS_AUTH_ENABLED": &c.Gate, "QITS_INGRESS_CORS_ENABLED": &c.CORS,

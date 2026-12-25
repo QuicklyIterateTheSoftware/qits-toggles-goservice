@@ -1,5 +1,5 @@
 // Command qits-toggles-goservice is the platform's feature toggles: declared in code, decided by
-// ordered rules, answered once per call chain, and retired when no deployed service uses them.
+// ordered rules, answered once per call chain, and retired when nothing uses them.
 package main
 
 import (
@@ -154,8 +154,13 @@ func runService(ctx context.Context, listening func(plain, secure net.Addr)) err
 		Auth:  validator,
 		Store: toggles,
 		Retirement: &retirement.Run{
-			Store:   toggles,
-			Peers:   &retirement.Client{HTTP: httpx.NewClient(tokens), Maintenance: cfg.MaintenanceURL, Projects: cfg.ProjectsURL},
+			Store: toggles,
+			Peers: &retirement.Client{
+				HTTP:        httpx.NewClient(tokens),
+				Maintenance: cfg.MaintenanceURL,
+				Projects:    cfg.ProjectsURL,
+				Deployments: cfg.DeploymentsURL,
+			},
 			After:   cfg.RetireAfter,
 			Project: cfg.RetireProject,
 			Log:     log,

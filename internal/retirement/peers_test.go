@@ -22,9 +22,10 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 		fmt.Fprint(w, body)
 	}))
 	defer srv.Close()
-	c := &Client{HTTP: http.DefaultClient, Maintenance: srv.URL + "/maintenance", Projects: srv.URL + "/projects"}
+	c := &Client{HTTP: http.DefaultClient, Maintenance: srv.URL + "/maintenance", Projects: srv.URL + "/projects", Deployments: srv.URL + "/deployments"}
 
 	interactions := func() error { _, err := c.Interactions(ctx, Provider); return err }
+	waited := func() error { _, err := c.WaitedFor(ctx); return err }
 	file := func() error { _, err := c.File(ctx, "qits", "t", "i", "d"); return err }
 	read := func() error { _, err := c.Status(ctx, "qits-1"); return err }
 	comment := func() error { return c.Comment(ctx, "qits-1", "text") }
@@ -39,6 +40,12 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 		{interactions, 200, "<html>", "no readable JSON"},
 		{interactions, 200, "{}", "no pacts[]"},
 		{interactions, 200, `{"pacts":null}`, "no pacts[]"},
+		{waited, 503, "try\n later", "qits-deployments did not answer the toggles that held deployments wait for: GET " + srv.URL + "/deployments/api/claims/toggles answered HTTP 503: try later"},
+		{waited, 403, "", "answered HTTP 403"},
+		{waited, 200, "<html>", "no readable JSON"},
+		{waited, 200, "{}", "no claims[]"},
+		{waited, 200, `{"claims":null}`, "no claims[]"},
+		{waited, 200, `{"claims":[{"slug":"a"},{"toggle":"b"}]}`, "a claim without a slug"},
 		{file, 403, "", "could not file a ticket in project qits: POST " + srv.URL + "/projects/api/work answered HTTP 403"},
 		{file, 201, "nonsense", "answered no JSON"},
 		{file, 201, `{"qualifiedId":" "}`, "answered no qualified id"},
@@ -62,6 +69,14 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 	if got, err := c.Interactions(ctx, Provider); err != nil || fmt.Sprint(got) != "[{a-service /1  []} {a-service /2  []} {b-service /3  []}]" {
 		t.Errorf("whose interactions they are: %v, %v", got, err)
 	}
+	status, body = 200, `{"claims":[]}`
+	if got, err := c.WaitedFor(ctx); err != nil || len(got) != 0 {
+		t.Errorf("no held deployment waits: %v, %v", got, err)
+	}
+	status, body = 200, `{"claims":[{"slug":"a","value":true},{"slug":"b","value":false},{"slug":"a","value":true}]}`
+	if got, err := c.WaitedFor(ctx); err != nil || fmt.Sprint(got) != "[a b a]" {
+		t.Errorf("the toggles waited for: %v, %v", got, err)
+	}
 	status, body = 201, `{"qualifiedId":"qits-7"}`
 	if got, err := c.File(ctx, "qits", "t", "i", "d"); err != nil || got != "qits-7" {
 		t.Errorf("a filed ticket: %q, %v", got, err)
@@ -78,8 +93,10 @@ func TestBadAnswersOfAPeer(t *testing.T) {
 		t.Errorf("a ticket that is gone: %q, %v", got, err)
 	}
 	srv.Close()
-	if err := interactions(); err == nil || !strings.Contains(err.Error(), "answered no answer") {
-		t.Errorf("a peer that is away: %v", err)
+	for _, call := range []func() error{interactions, waited} {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "answered no answer") {
+			t.Errorf("a peer that is away: %v", err)
+		}
 	}
 	c.Projects = "http://bad host"
 	if err := drop(); err == nil {

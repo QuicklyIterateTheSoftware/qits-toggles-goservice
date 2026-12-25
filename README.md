@@ -58,13 +58,14 @@ that gives up earlier (the Go client after 2 s) ends the wait.
 ## Retiring a toggle
 
 qits-orchestrator's nightly gc calls `POST /toggles/api/retirement/runs`. The run asks
-qits-maintenance which toggles the deployed pacts read. One that none has read for three days gets a
-maintenance ticket "remove toggle `<slug>`" in qits-projects. A ticket that somebody closed is not
-filed again; one whose toggle is used again is dropped. When qits-maintenance does not answer, the
-run answers 502 and decides nothing.
+qits-maintenance which toggles the deployed pacts read, and qits-deployments for which ones a held
+deployment waits. One that had neither use for three days gets a maintenance ticket "remove toggle
+`<slug>`" in qits-projects. A ticket that somebody closed is not filed again; one whose toggle is
+used again is dropped. When either of the two does not answer, the run answers 502 and decides
+nothing.
 
 The pact of qits-deployments-goservice does not count: that service reads whichever toggle a held
-deployment waits for, so the one its pact names says nothing.
+deployment waits for, so the one its pact names says nothing. Its answer to the run does.
 
 ## Settings
 
@@ -74,6 +75,7 @@ deployment waits for, so the one its pact names says nothing.
 | `QITS_TOGGLES_RETIRE_AFTER` | `72h` |
 | `QITS_TOGGLES_RETIRE_PROJECT` | `qits`, where the tickets go |
 | `QITS_TOGGLES_MAINTENANCE_URL` | `https://maintenance.qits.<domain>/maintenance` |
+| `QITS_TOGGLES_DEPLOYMENTS_URL` | `https://deployments.qits.<domain>/deployments` |
 | `QITS_TOGGLES_PROJECTS_URL` | `https://projects.qits.<domain>/projects` |
 
 Durations are Go's (`72h`); `3d` and `P3D`, which the Java service took, are refused.

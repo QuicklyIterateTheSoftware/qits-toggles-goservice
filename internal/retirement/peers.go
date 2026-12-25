@@ -26,6 +26,9 @@ type Interaction struct {
 type Peers interface {
 	// Interactions are those of every deployed consumer's pact on provider, from qits-maintenance.
 	Interactions(ctx context.Context, provider string) ([]Interaction, error)
+	// WaitedFor are the toggles that held deployments wait for, from qits-deployments. One can be in
+	// it twice, and one that is not declared too.
+	WaitedFor(ctx context.Context) ([]string, error)
 	// File files a maintenance ticket in qits-projects and answers its qualified id.
 	File(ctx context.Context, project, title, impetus, description string) (string, error)
 	// Status is a ticket's status, or "" when qits-projects no longer has the ticket.
@@ -40,6 +43,7 @@ type Client struct {
 	HTTP        *http.Client // adds this service's bearer
 	Maintenance string       // https://maintenance.qits.<domain>/maintenance
 	Projects    string       // https://projects.qits.<domain>/projects
+	Deployments string       // https://deployments.qits.<domain>/deployments
 }
 
 const (
@@ -126,6 +130,33 @@ func (c *Client) Interactions(ctx context.Context, provider string) ([]Interacti
 			i.Consumer = p.ConsumerRepository
 			out = append(out, i)
 		}
+	}
+	return out, nil
+}
+
+func (c *Client) WaitedFor(ctx context.Context) ([]string, error) {
+	url := c.Deployments + "/api/claims/toggles"
+	got := c.send(ctx, http.MethodGet, url, nil)
+	if !got.ok() {
+		return nil, fmt.Errorf("qits-deployments did not answer the toggles that held deployments wait for: GET %s answered %s", url, got.brief())
+	}
+	var held struct {
+		Claims []struct {
+			Slug string `json:"slug"`
+		} `json:"claims"`
+	}
+	if err := json.Unmarshal(got.body, &held); err != nil {
+		return nil, fmt.Errorf("qits-deployments answered no readable JSON for the toggles that held deployments wait for: %s", got.brief())
+	}
+	if held.Claims == nil { // as with pacts[]
+		return nil, fmt.Errorf("qits-deployments answered no claims[]: %s", got.brief())
+	}
+	var out []string
+	for _, claim := range held.Claims {
+		if claim.Slug == "" {
+			return nil, fmt.Errorf("qits-deployments answered a claim without a slug: %s", got.brief())
+		}
+		out = append(out, claim.Slug)
 	}
 	return out, nil
 }

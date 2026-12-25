@@ -54,7 +54,7 @@ components:
     KeptReason:
       type: string
       enum: [USED, RECENT, TICKET_OPEN, TICKET_CLOSED]
-      description: "USED: a deployed pact reads it. RECENT: not unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal ticket; none is filed again."
+      description: "USED: a deployed pact reads it, or a held deployment waits for it. RECENT: not unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal ticket; none is filed again."
     Problem:
       type: object
       required: [error, position]
@@ -142,7 +142,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RuleView" }
         lastUsedAt:
-          description: When a retirement run last saw a deployed pact read it; null while none has.
+          description: When a retirement run last saw a deployed pact read it, or a held deployment wait for it; null while none has.
           oneOf:
           - $ref: "#/components/schemas/Instant"
           - type: "null"
@@ -157,7 +157,7 @@ components:
 paths:
   /toggles/api/retirement/runs:
     post:
-      summary: File a removal ticket for every toggle no deployed consumer's pact has used for three days (qits:system)
+      summary: "File a removal ticket for every toggle nothing has used for three days: no deployed consumer's pact read it, and no held deployment waited for it (qits:system)"
       operationId: runToggleRetirement
       tags: [Retirement]
       security:
@@ -181,7 +181,7 @@ paths:
         "401": { description: Not signed in }
         "403": { description: "Not qits:system" }
         "502":
-          description: "qits-maintenance did not answer the deployed pacts: nothing was filed"
+          description: "qits-maintenance did not answer the deployed pacts, or qits-deployments the toggles that held deployments wait for: nothing was filed"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -217,7 +217,7 @@ paths:
       x-qits-any-caller: Every signed-in caller may read the toggles and their rules.
       x-qits-action:
         command: toggles list
-        summary: "List every declared toggle, sorted as the service answers: its slug, its declared default, its rules' version and how many rules it has, when a deployed consumer's pact last used it, and the removal ticket filed once none has for three days."
+        summary: "List every declared toggle, sorted as the service answers: its slug, its declared default, its rules' version and how many rules it has, when it was last used (a deployed consumer's pact reads it, or a held deployment waits for it), and the removal ticket filed once nothing has used it for three days."
         examples:
         - qits toggles list
         - qits toggles list -o json

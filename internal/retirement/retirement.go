@@ -1,4 +1,5 @@
-// Package retirement files a ticket to remove each toggle that no deployed service uses any more.
+// Package retirement files a ticket to remove each toggle that nothing uses any more:
+// no deployed consumer's pact reads it, and no held deployment waits for it.
 package retirement
 
 import (
@@ -19,13 +20,14 @@ const Provider = "qits-toggles-service"
 
 // readsAnyToggle is the consumer whose pact is no use of the toggle it names: qits-deployments reads
 // whichever toggle a held deployment waits for (qits-5209), and its pact has to name some declared one.
+// Which toggles those are, Peers.WaitedFor says.
 const readsAnyToggle = "qits-deployments-goservice"
 
 // Report is what a run did, or on a dry run would do.
 type Report struct {
 	DryRun  bool
 	At      time.Time
-	Used    []string // the declared slugs a deployed pact reads, sorted
+	Used    []string // the declared slugs in use, sorted
 	Filed   []Filed
 	Kept    []Kept
 	Dropped []Dropped
@@ -61,7 +63,7 @@ type Run struct {
 	Log     *slog.Logger
 }
 
-// ReadFailed says that the deployed pacts could not be read, so nothing was decided.
+// ReadFailed says that who uses the toggles could not be read, so nothing was decided.
 type ReadFailed struct{ error }
 
 // Do makes one run. A dry run reads and decides the same and writes nothing. A ticket call that
@@ -72,14 +74,24 @@ func (r *Run) Do(ctx context.Context, dryRun bool) (Report, error) {
 	if err != nil {
 		return Report{}, ReadFailed{err}
 	}
+	waitedFor, err := r.Peers.WaitedFor(ctx)
+	if err != nil {
+		return Report{}, ReadFailed{err}
+	}
 	toggles, err := r.Store.List(ctx)
 	if err != nil {
 		return Report{}, err
 	}
 	report := Report{DryRun: dryRun, At: now}
-	evaluated := evaluated(interactions)
+	uses := map[string]string{} // slug to what uses it
+	for _, slug := range waitedFor {
+		uses[slug] = "a held deployment waits for it"
+	}
+	for slug := range evaluated(interactions) {
+		uses[slug] = "a deployed consumer's pact reads it"
+	}
 	for _, t := range toggles {
-		if evaluated[t.Slug] {
+		if uses[t.Slug] != "" {
 			report.Used = append(report.Used, t.Slug)
 		}
 	}
@@ -89,11 +101,12 @@ func (r *Run) Do(ctx context.Context, dryRun bool) (Report, error) {
 		}
 	}
 	for _, t := range toggles {
-		decide := r.unused
-		if evaluated[t.Slug] {
-			decide = r.used
+		var callFailed, err error
+		if use := uses[t.Slug]; use != "" {
+			callFailed, err = r.used(ctx, &report, t, use)
+		} else {
+			callFailed, err = r.unused(ctx, &report, t)
 		}
-		callFailed, err := decide(ctx, &report, t)
 		if err != nil {
 			return Report{}, err
 		}
@@ -109,7 +122,7 @@ func (r *Run) Do(ctx context.Context, dryRun bool) (Report, error) {
 
 // used drops the open ticket of a toggle that is used again. Like unused, it answers a failed
 // ticket call and a failed write apart: only the write ends the run.
-func (r *Run) used(ctx context.Context, report *Report, t store.Stored) (callFailed, err error) {
+func (r *Run) used(ctx context.Context, report *Report, t store.Stored, use string) (callFailed, err error) {
 	if t.RemovalTicket == nil {
 		report.Kept = append(report.Kept, Kept{Slug: t.Slug, Reason: apigen.KeptReasonUsed})
 		return nil, nil
@@ -122,7 +135,7 @@ func (r *Run) used(ctx context.Context, report *Report, t store.Stored) (callFai
 	open := status != "" && !closed(status)
 	if !report.DryRun {
 		if open {
-			if err := r.Peers.Comment(ctx, ticket, usedAgain(t.Slug, report.At)); err != nil {
+			if err := r.Peers.Comment(ctx, ticket, usedAgain(t.Slug, use, report.At)); err != nil {
 				return err, nil
 			}
 			if err := r.Peers.Drop(ctx, ticket); err != nil {
@@ -216,21 +229,23 @@ func evaluated(interactions []Interaction) map[string]bool {
 func impetus(slug string, since time.Time, neverUsed bool) string {
 	at := since.UTC().Format(time.RFC3339)
 	if neverUsed {
-		return fmt.Sprintf("No deployed consumer's pact has used toggle `%s` since it was first declared, at %s.", slug, at)
+		at = "it was first declared, at " + at
 	}
-	return fmt.Sprintf("No deployed consumer's pact has used toggle `%s` since %s.", slug, at)
+	return fmt.Sprintf("Nothing has used toggle `%s` since %s: no deployed consumer's pact reads it, and no held deployment waits for it.", slug, at)
 }
 
 func description(slug string) string {
 	return fmt.Sprintf("Toggle `%[1]s` is declared in qits-toggles-goservice, in `internal/declared/declared.go`. "+
-		"No deployed consumer's pact reads it any more (`GET /toggles/api/toggle/%[1]s/boolean`), so delete its "+
+		"No deployed consumer's pact reads it any more (`GET /toggles/api/toggle/%[1]s/boolean`), and no held "+
+		"deployment waits for it (`GET /deployments/api/claims/toggles` of qits-deployments), so delete its "+
 		"declaration there and release qits-toggles-goservice: that is the whole fix. The next start then deletes "+
 		"the toggle with its rules, frozen answers and usage. A consumer that still needs it declares a consumer "+
-		"pact on that path instead, and the next retirement run drops this ticket.", slug)
+		"pact on that path instead. The next retirement run then drops this ticket, as it does when a held "+
+		"deployment waits for the toggle.", slug)
 }
 
-func usedAgain(slug string, now time.Time) string {
-	return fmt.Sprintf("Toggle `%s` is used again: a deployed consumer's pact reads it (seen by qits-toggles' "+
+func usedAgain(slug, use string, now time.Time) string {
+	return fmt.Sprintf("Toggle `%s` is used again: %s (seen by qits-toggles' "+
 		"retirement run at %s), so it is no longer to be removed. Dropped by qits-toggles' retirement run.",
-		slug, now.Format(time.RFC3339))
+		slug, use, now.Format(time.RFC3339))
 }

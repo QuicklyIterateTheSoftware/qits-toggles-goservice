@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -273,7 +274,12 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 	t.Setenv(tlscert.EnvCertFile, cert)
 	t.Setenv(tlscert.EnvKeyFile, key)
 	t.Setenv(tlscert.EnvServedHosts, servedHost)
-	t.Setenv("QITS_TOGGLES_MAINTENANCE_URL", "http://127.0.0.1:1/maintenance")
+	maintenance := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"pacts":[]}`))
+	}))
+	defer maintenance.Close()
+	t.Setenv("QITS_TOGGLES_MAINTENANCE_URL", maintenance.URL+"/maintenance")
+	t.Setenv("QITS_TOGGLES_DEPLOYMENTS_URL", "http://127.0.0.1:1/deployments")
 	events := testkit.NewEvents(t)
 	t.Setenv("QITS_EVENTS_URL", events.URL)
 
@@ -315,7 +321,7 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 		{"the list for a person", "GET", plain + "/toggles/api/toggles", person, nil, 200, `"slug":"toggles-smoke"`},
 		{"a value over TLS", "GET", secure + "/toggles/api/toggle/toggles-smoke/boolean", service, host, 200, "false"},
 		{"another name over TLS", "GET", secure + "/toggles/q/health/ready", "", map[string]string{"Host": "other.qits.example.test"}, 421, ""},
-		{"a run with qits-maintenance away", "POST", plain + "/toggles/api/retirement/runs", service, nil, 502, "qits-maintenance did not answer"},
+		{"a run with qits-deployments away", "POST", plain + "/toggles/api/retirement/runs", service, nil, 502, "qits-deployments did not answer"},
 	} {
 		if code, body := call(t, client, tc.method, tc.url, tc.token, tc.headers, ""); code != tc.want || !strings.Contains(string(body), tc.body) {
 			t.Errorf("%s = %d %s, want %d with %s", tc.name, code, body, tc.want, tc.body)

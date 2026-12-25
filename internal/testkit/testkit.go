@@ -120,11 +120,13 @@ func (e *Env) Exec(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// Peers is a qits-maintenance and a qits-projects in memory. The zero value holds nothing.
+// Peers is a qits-maintenance, a qits-deployments and a qits-projects in memory. The zero value holds nothing.
 type Peers struct {
 	mu           sync.Mutex
 	interactions []retirement.Interaction
 	readError    error
+	waitedFor    []string
+	waitedError  error
 	callError    error
 	tickets      map[string]string // id to status
 	calls        []string
@@ -139,7 +141,8 @@ func (p *Peers) locked(f func()) {
 // Reset forgets everything.
 func (p *Peers) Reset() {
 	p.locked(func() {
-		p.interactions, p.readError, p.callError, p.tickets, p.calls = nil, nil, nil, map[string]string{}, nil
+		p.interactions, p.readError, p.waitedFor, p.waitedError = nil, nil, nil, nil
+		p.callError, p.tickets, p.calls = nil, map[string]string{}, nil
 	})
 }
 
@@ -150,6 +153,12 @@ func (p *Peers) Hold(interactions ...retirement.Interaction) {
 
 // FailReads lets the read of the pacts fail.
 func (p *Peers) FailReads(err error) { p.locked(func() { p.readError = err }) }
+
+// Wait makes these the toggles that held deployments wait for.
+func (p *Peers) Wait(slugs ...string) { p.locked(func() { p.waitedFor = slugs }) }
+
+// FailWaits lets the read of those fail.
+func (p *Peers) FailWaits(err error) { p.locked(func() { p.waitedError = err }) }
 
 // FailCalls lets every ticket call fail; nil ends it.
 func (p *Peers) FailCalls(err error) { p.locked(func() { p.callError = err }) }
@@ -168,6 +177,11 @@ func (p *Peers) Interactions(_ context.Context, provider string) (out []retireme
 	if provider != "qits-toggles-service" {
 		err = fmt.Errorf("asked for the pacts of %s", provider)
 	}
+	return out, err
+}
+
+func (p *Peers) WaitedFor(context.Context) (out []string, err error) {
+	p.locked(func() { out, err = p.waitedFor, p.waitedError })
 	return out, err
 }
 

@@ -37,7 +37,7 @@ type Stored struct {
 	FirstDeclaredAt time.Time
 	Version         int64
 	Rules           []rules.Rule
-	LastUsedAt      *time.Time // the last retirement run that saw a deployed pact read it
+	LastUsedAt      *time.Time // the last retirement run that saw it in use
 	RemovalTicket   *string
 }
 
@@ -293,7 +293,7 @@ func (s *Store) PurgeFreezes(ctx context.Context, then time.Time) (int64, error)
 	return gone, err
 }
 
-// MarkUsed records that a deployed pact reads each of slugs. An undeclared slug is skipped.
+// MarkUsed records that each of slugs is in use. An undeclared slug is skipped.
 func (s *Store) MarkUsed(ctx context.Context, slugs []string, at time.Time) error {
 	return retry(ctx, func(ctx context.Context) error {
 		return s.q.MarkUsed(ctx, MarkUsedParams{At: at, Slugs: slugs})

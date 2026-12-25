@@ -17,6 +17,7 @@ func TestDefaults(t *testing.T) {
 		FreezeTTL: time.Hour, RetireAfter: 72 * time.Hour, RetireProject: "qits",
 		MaintenanceURL: "https://maintenance.qits.example.test/maintenance",
 		ProjectsURL:    "https://projects.qits.example.test/projects",
+		DeploymentsURL: "https://deployments.qits.example.test/deployments",
 	}
 	if c != want {
 		t.Fatalf("got %+v", c)
@@ -28,8 +29,10 @@ func TestSettings(t *testing.T) {
 	t.Setenv("QITS_TOGGLES_RETIRE_AFTER", "24h")
 	t.Setenv("QITS_INGRESS_AUTH_ENABLED", "false")
 	t.Setenv("QITS_TOGGLES_PROJECTS_URL", "http://projects:8080/projects/")
+	t.Setenv("QITS_TOGGLES_DEPLOYMENTS_URL", "http://deployments:8080/deployments/")
 	c, err := Load()
-	if err != nil || c.RetireAfter != 24*time.Hour || c.Gate || c.ProjectsURL != "http://projects:8080/projects" {
+	if err != nil || c.RetireAfter != 24*time.Hour || c.Gate || c.ProjectsURL != "http://projects:8080/projects" ||
+		c.DeploymentsURL != "http://deployments:8080/deployments" {
 		t.Fatalf("got %+v, %v", c, err)
 	}
 }

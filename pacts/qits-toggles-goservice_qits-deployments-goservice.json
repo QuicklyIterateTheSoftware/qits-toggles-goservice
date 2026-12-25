@@ -1,0 +1,151 @@
+{
+  "consumer": {
+    "name": "qits-toggles-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-deployments-goservice",
+            "operationId": "listToggleClaims"
+          },
+          "qits-trigger": {
+            "app": "qits-toggles-goservice",
+            "kind": "operation",
+            "operationId": "runToggleRetirement"
+          }
+        }
+      },
+      "description": "runToggleRetirement: listToggleClaims none waits",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no held deployment waits for a toggle"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/deployments/api/claims/toggles"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "claims": []
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-deployments-goservice",
+            "operationId": "listToggleClaims"
+          },
+          "qits-trigger": {
+            "app": "qits-toggles-goservice",
+            "kind": "operation",
+            "operationId": "runToggleRetirement"
+          }
+        }
+      },
+      "description": "runToggleRetirement: listToggleClaims one waits",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a toggle a held deployment waits for"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/deployments/api/claims/toggles"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "claims": [
+              {
+                "slug": "new-ui"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.claims": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.claims[*].slug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-deployments-goservice"
+  }
+}

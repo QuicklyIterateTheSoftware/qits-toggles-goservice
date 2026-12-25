@@ -105,7 +105,7 @@ func TestAnUnusedToggleGetsOneTicket(t *testing.T) {
 		t.Fatalf("filed %+v", got)
 	}
 	call := f.peers.Calls()[0]
-	for _, want := range []string{"file qits | remove toggle retire-test | ", "since it was first declared", "internal/declared/declared.go"} {
+	for _, want := range []string{"file qits | remove toggle retire-test | ", "since it was first declared", "no held deployment waits for it", "internal/declared/declared.go"} {
 		if !strings.Contains(call, want) {
 			t.Errorf("the ticket lacks %q: %s", want, call)
 		}
@@ -207,15 +207,55 @@ func TestWhatCountsAsUse(t *testing.T) {
 	}
 }
 
-func TestAFailedReadDecidesNothing(t *testing.T) {
+func TestAToggleAHeldDeploymentWaitsForIsUsed(t *testing.T) {
 	f := setUp(t)
 	f.declaredDaysAgo(4)
-	f.peers.FailReads(errors.New("HTTP 503"))
-	if _, err := f.Do(ctx, false); !errors.As(err, new(ReadFailed)) {
-		t.Errorf("got %v", err)
+	f.run(false)
+	f.peers.Wait("not-declared", slug, slug)
+
+	if got := f.run(true); len(got.Dropped) != 1 || len(f.peers.Calls()) != 1 || deref(f.stored().RemovalTicket) != "qits-100" || f.stored().LastUsedAt != nil {
+		t.Errorf("a dry run: %+v, calls %v, stored %+v", got, f.peers.Calls(), f.stored())
 	}
-	if s := f.stored(); len(f.peers.Calls()) != 0 || s.RemovalTicket != nil || s.LastUsedAt != nil {
-		t.Errorf("calls %v, stored %+v", f.peers.Calls(), s)
+	got := f.run(false)
+	if want := []Dropped{{Slug: slug, Ticket: "qits-100"}}; !reflect.DeepEqual(got.Dropped, want) || !reflect.DeepEqual(got.Used, []string{slug}) ||
+		len(got.Filed)+len(got.Kept)+len(got.Failed) != 0 {
+		t.Errorf("got %+v", got)
+	}
+	calls := f.peers.Calls()
+	if len(calls) != 3 || !strings.Contains(calls[1], "a held deployment waits for it") || calls[2] != "drop qits-100" {
+		t.Errorf("calls %v", calls)
+	}
+	if s := f.stored(); s.RemovalTicket != nil || s.LastUsedAt == nil {
+		t.Errorf("stored %+v", s)
+	}
+
+	// Nobody waits any more: the window counts from the last run that saw somebody wait.
+	f.peers.Wait()
+	f.kept(apigen.KeptReasonRecent, "")
+	f.usedDaysAgo(4)
+	if got := f.run(false); len(got.Filed) != 1 || deref(f.stored().RemovalTicket) != "qits-101" {
+		t.Errorf("got %+v, stored %+v", got, f.stored())
+	}
+}
+
+// The one answer without the other is half the knowledge, so nothing is written.
+func TestAFailedReadDecidesNothing(t *testing.T) {
+	for name, fail := range map[string]func(*testkit.Peers){
+		"the pacts":       func(p *testkit.Peers) { p.Wait(slug); p.FailReads(errors.New("HTTP 503")) },
+		"who waits":       func(p *testkit.Peers) { p.FailWaits(errors.New("HTTP 503")) },
+		"who waits, read": func(p *testkit.Peers) { p.Hold(Interaction{Path: path}); p.FailWaits(errors.New("HTTP 503")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setUp(t)
+			f.declaredDaysAgo(4)
+			fail(f.peers)
+			if _, err := f.Do(ctx, false); !errors.As(err, new(ReadFailed)) {
+				t.Errorf("got %v", err)
+			}
+			if s := f.stored(); len(f.peers.Calls()) != 0 || s.RemovalTicket != nil || s.LastUsedAt != nil {
+				t.Errorf("calls %v, stored %+v", f.peers.Calls(), s)
+			}
+		})
 	}
 }
 

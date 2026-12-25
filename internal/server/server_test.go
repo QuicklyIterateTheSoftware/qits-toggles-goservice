@@ -220,6 +220,9 @@ func TestARun(t *testing.T) {
 	s.want(200, `"dropped":[{"slug":"server-test","ticket":"qits-100"}]`, "POST", runs, s.client(), "")
 	s.Peers.FailReads(errors.New("qits-maintenance answered HTTP 503"))
 	s.want(502, `{"error":"qits-maintenance answered HTTP 503","position":null}`, "POST", runs, s.client(), "")
+	s.Peers.FailReads(nil)
+	s.Peers.FailWaits(errors.New("qits-deployments answered HTTP 503"))
+	s.want(502, `{"error":"qits-deployments answered HTTP 503","position":null}`, "POST", runs, s.client(), "")
 	for _, role := range []string{"qits:agent", "qits:admin", "qits:desk-admin"} {
 		s.want(403, "", "POST", runs, s.as("somebody", role), "")
 	}

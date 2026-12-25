@@ -40,9 +40,9 @@ type Kept struct {
 	Ticket *string    `json:"ticket"`
 }
 
-// KeptReason: USED: a deployed pact reads it. RECENT: not unused for long enough.
-// TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED: somebody closed its removal
-// ticket; none is filed again.
+// KeptReason: USED: a deployed pact reads it, or a held deployment waits for it. RECENT: not
+// unused for long enough. TICKET_OPEN: its removal ticket is still open. TICKET_CLOSED:
+// somebody closed its removal ticket; none is filed again.
 type KeptReason struct{ isKeptReason string }
 
 // The values of KeptReason. There are no others: the zero KeptReason is no value, and is not written.
@@ -190,7 +190,8 @@ type ToggleView struct {
 	FirstDeclaredAt Instant    `json:"firstDeclaredAt"`
 	Version         int64      `json:"version"`
 	Rules           []RuleView `json:"rules"`
-	// When a retirement run last saw a deployed pact read it; null while none has.
+	// When a retirement run last saw a deployed pact read it, or a held deployment wait for it;
+	// null while none has.
 	LastUsedAt Instant `json:"lastUsedAt"`
 	// Its "remove toggle" ticket; null while it has none.
 	RemovalTicket *string `json:"removalTicket"`
@@ -236,8 +237,8 @@ func RunToggleRetirement403() RunToggleRetirementAnswer {
 	return RunToggleRetirementAnswer{apicall.Empty(403)}
 }
 
-// RunToggleRetirement502 answers 502. qits-maintenance did not answer the deployed pacts:
-// nothing was filed
+// RunToggleRetirement502 answers 502. qits-maintenance did not answer the deployed pacts, or
+// qits-deployments the toggles that held deployments wait for: nothing was filed
 func RunToggleRetirement502(body Problem) RunToggleRetirementAnswer {
 	return RunToggleRetirementAnswer{apicall.JSON(502, body)}
 }
@@ -381,8 +382,8 @@ func PutToggleRules415(body Problem) PutToggleRulesAnswer {
 // RetirementEndpoints are the operations of the tag Retirement.
 type RetirementEndpoints interface {
 	// RunToggleRetirement answers POST /toggles/api/retirement/runs.
-	// File a removal ticket for every toggle no deployed consumer's pact has used for three days
-	// (qits:system)
+	// File a removal ticket for every toggle nothing has used for three days: no deployed
+	// consumer's pact read it, and no held deployment waited for it (qits:system)
 	RunToggleRetirement(ctx context.Context, call RunToggleRetirementCall) (RunToggleRetirementAnswer, error)
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/pact-foundation/pact-go/v2/provider"
 
 	certificatesgoldenmasters "qits.wohlben.eu/qits-certificates-golden-masters"
+	deploymentsgoldenmasters "qits.wohlben.eu/qits-deployments-goservice-golden-masters"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
@@ -245,9 +246,12 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	const consumer = "qits-toggles-goservice"
 	run := contracts.OnOperation("runToggleRetirement")
 	maintenance := contracts.MustReadGoldenMasters(t, maintenancegoldenmasters.FS, "qits-maintenance-service")
+	deployments := contracts.MustReadGoldenMasters(t, deploymentsgoldenmasters.FS, "qits-deployments-goservice")
 	projects := contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-goservice")
 	client := func(base string) *retirement.Client {
-		return &retirement.Client{HTTP: http.DefaultClient, Maintenance: base + "/maintenance", Projects: base + "/projects"}
+		return &retirement.Client{
+			HTTP: http.DefaultClient, Maintenance: base + "/maintenance", Projects: base + "/projects", Deployments: base + "/deployments",
+		}
 	}
 	row := func(state, operation string, consumes []string, call func(context.Context, *retirement.Client, contracts.Operation) error) contracts.GoldenRow {
 		return contracts.GoldenRow{
@@ -270,6 +274,19 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		})
 	read.AnyLength = []string{"pacts", "pacts[].interactions"}
 
+	waitedFor := func(state, variant string, want int, consumes ...string) contracts.GoldenRow {
+		r := row(state, "listToggleClaims", consumes,
+			func(ctx context.Context, c *retirement.Client, _ contracts.Operation) error {
+				got, err := c.WaitedFor(ctx)
+				if err == nil && len(got) != want {
+					err = fmt.Errorf("read %q", got)
+				}
+				return err
+			})
+		r.Variant = variant
+		return r
+	}
+
 	return contracts.Merge(t,
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
 			Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint, Grant: auth.PactGrant,
@@ -279,6 +296,11 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		// It publishes and listens to nothing, so there is no catch-up to read.
 		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody}),
 		maintenance.Pact(t, consumer, nil, read),
+		deployments.Pact(t, consumer, nil,
+			waitedFor("a toggle a held deployment waits for", "one waits", 1, "claims[].slug"),
+			// A list that is absent fails the run, so an empty one has to be there.
+			waitedFor("no held deployment waits for a toggle", "none waits", 0, "claims"),
+		),
 		projects.Pact(t, consumer, nil,
 			row("a project exists", "createWork", []string{"qualifiedId"},
 				func(ctx context.Context, c *retirement.Client, op contracts.Operation) error {
