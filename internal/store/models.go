@@ -17,6 +17,15 @@ type Toggle struct {
 	Version         int64
 }
 
+type ToggleAnnouncement struct {
+	ID        string
+	Position  int64
+	Slug      string
+	Version   *int64
+	Change    string
+	ChangedAt time.Time
+}
+
 type ToggleFreeze struct {
 	Slug          string
 	OriginTraceID string
@@ -31,6 +40,11 @@ type ToggleRule struct {
 	Value        bool
 	UserSubjects []string
 	AfterInstant *time.Time
+}
+
+type ToggleTimeMark struct {
+	OnlyRow        bool
+	AnnouncedUntil time.Time
 }
 
 type ToggleUsage struct {

@@ -10,6 +10,61 @@ import (
 	"time"
 )
 
+const announce = `-- name: Announce :exec
+INSERT INTO toggle_announcement (slug, version, change, changed_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type AnnounceParams struct {
+	Slug      string
+	Version   *int64
+	Change    string
+	ChangedAt time.Time
+}
+
+func (q *Queries) Announce(ctx context.Context, arg AnnounceParams) error {
+	_, err := q.db.Exec(ctx, announce,
+		arg.Slug,
+		arg.Version,
+		arg.Change,
+		arg.ChangedAt,
+	)
+	return err
+}
+
+const announceMoments = `-- name: AnnounceMoments :execrows
+INSERT INTO toggle_announcement (slug, version, change, changed_at)
+SELECT t.slug, t.version, 'TIME', max(r.after_instant)::timestamptz
+FROM toggle t
+JOIN toggle_rule r ON r.slug = t.slug
+WHERE r.kind = 'TIME' AND r.after_instant > $1::timestamptz AND r.after_instant <= $2::timestamptz
+GROUP BY t.slug, t.version
+ORDER BY max(r.after_instant), t.slug
+`
+
+type AnnounceMomentsParams struct {
+	After time.Time
+	Until time.Time
+}
+
+// One announcement for each toggle with a TIME rule whose instant is in (after, until].
+func (q *Queries) AnnounceMoments(ctx context.Context, arg AnnounceMomentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, announceMoments, arg.After, arg.Until)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAnnouncement = `-- name: DeleteAnnouncement :exec
+DELETE FROM toggle_announcement WHERE id = $1
+`
+
+func (q *Queries) DeleteAnnouncement(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteAnnouncement, id)
+	return err
+}
+
 const deleteRules = `-- name: DeleteRules :exec
 DELETE FROM toggle_rule WHERE slug = $1
 `
@@ -186,6 +241,18 @@ func (q *Queries) LockReconcile(ctx context.Context) error {
 	return err
 }
 
+const lockTimeMark = `-- name: LockTimeMark :one
+SELECT announced_until FROM toggle_time_mark FOR UPDATE
+`
+
+// Instances that announce at once do it one after the other.
+func (q *Queries) LockTimeMark(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lockTimeMark)
+	var announced_until time.Time
+	err := row.Scan(&announced_until)
+	return announced_until, err
+}
+
 const markUsed = `-- name: MarkUsed :exec
 INSERT INTO toggle_usage (slug, last_used_at)
 SELECT t.slug, $1::timestamptz FROM toggle t WHERE t.slug = ANY($2::text[])
@@ -199,6 +266,15 @@ type MarkUsedParams struct {
 
 func (q *Queries) MarkUsed(ctx context.Context, arg MarkUsedParams) error {
 	_, err := q.db.Exec(ctx, markUsed, arg.At, arg.Slugs)
+	return err
+}
+
+const moveTimeMark = `-- name: MoveTimeMark :exec
+UPDATE toggle_time_mark SET announced_until = $1
+`
+
+func (q *Queries) MoveTimeMark(ctx context.Context, announcedUntil time.Time) error {
+	_, err := q.db.Exec(ctx, moveTimeMark, announcedUntil)
 	return err
 }
 
@@ -217,6 +293,72 @@ func (q *Queries) MoveVersion(ctx context.Context, arg MoveVersionParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const nextMoment = `-- name: NextMoment :many
+SELECT after_instant::timestamptz AS moment FROM toggle_rule
+WHERE kind = 'TIME' AND after_instant > $1::timestamptz
+ORDER BY after_instant LIMIT 1
+`
+
+// The next instant of a TIME rule, none or one row.
+func (q *Queries) NextMoment(ctx context.Context, after time.Time) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, nextMoment, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []time.Time
+	for rows.Next() {
+		var moment time.Time
+		if err := rows.Scan(&moment); err != nil {
+			return nil, err
+		}
+		items = append(items, moment)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const oldestAnnouncement = `-- name: OldestAnnouncement :many
+SELECT id, slug, version, change, changed_at FROM toggle_announcement ORDER BY position LIMIT 1
+`
+
+type OldestAnnouncementRow struct {
+	ID        string
+	Slug      string
+	Version   *int64
+	Change    string
+	ChangedAt time.Time
+}
+
+// None or one row.
+func (q *Queries) OldestAnnouncement(ctx context.Context) ([]OldestAnnouncementRow, error) {
+	rows, err := q.db.Query(ctx, oldestAnnouncement)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OldestAnnouncementRow
+	for rows.Next() {
+		var i OldestAnnouncementRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Version,
+			&i.Change,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeFreezes = `-- name: PurgeFreezes :execrows

@@ -43,12 +43,18 @@ type Stored struct {
 
 // Store reads and writes the toggles.
 type Store struct {
+	// Now is the clock of the announcements, the same one the evaluation has.
+	Now func() time.Time
+	// OnChange is called after every try to replace rules, also a failed one: a commit whose answer
+	// was lost may stand all the same. Nil for none.
+	OnChange func()
+
 	pool *db.Pool
 	q    *Queries
 }
 
 // Open returns the store on pool.
-func Open(pool *db.Pool) *Store { return &Store{pool: pool, q: New(pool)} }
+func Open(pool *db.Pool) *Store { return &Store{Now: time.Now, pool: pool, q: New(pool)} }
 
 // retry repeats fn while the database is away. db.Retry does not know two signs of that: 57P01, a
 // server that shuts down, and a connection that ends in the middle of an answer.
@@ -67,6 +73,8 @@ func hasCode(err error, code string) bool {
 	return errors.As(err, &pg) && pg.Code == code
 }
 
+const commitTimeout = 10 * time.Second
+
 // inTx runs fn in one transaction, and again when the connection is lost.
 func (s *Store) inTx(ctx context.Context, fn func(*Queries) error) error {
 	return retry(ctx, func(ctx context.Context) error {
@@ -78,7 +86,10 @@ func (s *Store) inTx(ctx context.Context, fn func(*Queries) error) error {
 		if err := fn(s.q.WithTx(tx)); err != nil {
 			return err
 		}
-		return tx.Commit(ctx)
+		// A caller that hangs up now must not leave it open whether the transaction stands.
+		commit, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+		defer cancel()
+		return tx.Commit(commit)
 	})
 }
 
@@ -87,7 +98,7 @@ type Reconciled struct{ Created, Kept, Deleted []string }
 
 // Reconcile brings the store in line with the declarations: a new slug starts with one STATIC rule
 // holding its default, a known one keeps its rules, and one no longer declared is deleted. Replicas
-// that start at once do it one after the other.
+// that start at once do it one after the other. Each slug created or deleted is announced.
 func (s *Store) Reconcile(ctx context.Context, toggles []declared.Toggle) (Reconciled, error) {
 	if err := declared.Check(toggles); err != nil {
 		return Reconciled{}, err
@@ -117,6 +128,9 @@ func (s *Store) Reconcile(ctx context.Context, toggles []declared.Toggle) (Recon
 			if err := insertRules(ctx, q, t.Slug, []rules.Rule{rules.Always(t.Default)}); err != nil {
 				return err
 			}
+			if err := s.announce(ctx, q, t.Slug, new(int64(0)), Created); err != nil {
+				return err
+			}
 		}
 		for _, slug := range held {
 			if slices.Contains(done.Kept, slug) {
@@ -124,6 +138,9 @@ func (s *Store) Reconcile(ctx context.Context, toggles []declared.Toggle) (Recon
 			}
 			done.Deleted = append(done.Deleted, slug)
 			if err := q.DeleteToggle(ctx, slug); err != nil {
+				return err
+			}
+			if err := s.announce(ctx, q, slug, nil, Deleted); err != nil {
 				return err
 			}
 		}
@@ -193,9 +210,17 @@ func (s *Store) read(ctx context.Context, slug *string) ([]Stored, error) {
 }
 
 // ReplaceRules replaces a toggle's checked rules when version is the one held, and moves the
-// version by one. Else it changes nothing and answers ErrStale or ErrUnknown.
+// version by one, and announces it. Else it changes nothing and answers ErrStale or ErrUnknown.
 func (s *Store) ReplaceRules(ctx context.Context, slug string, version int64, list []rules.Rule) error {
+	if s.OnChange != nil {
+		defer s.OnChange()
+	}
 	return s.inTx(ctx, func(q *Queries) error {
+		// First what came with the old rules. This also moves the time mark to now, so that an instant
+		// in the past is not announced as TIME: the announcement of the rules covers it.
+		if _, _, err := s.announceMoments(ctx, q); err != nil {
+			return err
+		}
 		moved, err := q.MoveVersion(ctx, MoveVersionParams{Slug: slug, Version: version})
 		if err != nil {
 			return err
@@ -213,7 +238,10 @@ func (s *Store) ReplaceRules(ctx context.Context, slug string, version int64, li
 		if err := q.DeleteRules(ctx, slug); err != nil {
 			return err
 		}
-		return insertRules(ctx, q, slug, list)
+		if err := insertRules(ctx, q, slug, list); err != nil {
+			return err
+		}
+		return s.announce(ctx, q, slug, new(version+1), Rules)
 	})
 }
 

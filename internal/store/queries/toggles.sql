@@ -67,3 +67,37 @@ ON CONFLICT (slug) DO UPDATE SET last_used_at = excluded.last_used_at;
 INSERT INTO toggle_usage (slug, removal_ticket)
 SELECT t.slug, sqlc.narg(ticket)::text FROM toggle t WHERE t.slug = sqlc.arg(slug)
 ON CONFLICT (slug) DO UPDATE SET removal_ticket = excluded.removal_ticket;
+
+-- name: Announce :exec
+INSERT INTO toggle_announcement (slug, version, change, changed_at)
+VALUES (sqlc.arg(slug), sqlc.narg(version), sqlc.arg(change), sqlc.arg(changed_at));
+
+-- name: OldestAnnouncement :many
+-- None or one row.
+SELECT id, slug, version, change, changed_at FROM toggle_announcement ORDER BY position LIMIT 1;
+
+-- name: DeleteAnnouncement :exec
+DELETE FROM toggle_announcement WHERE id = $1;
+
+-- name: LockTimeMark :one
+-- Instances that announce at once do it one after the other.
+SELECT announced_until FROM toggle_time_mark FOR UPDATE;
+
+-- name: MoveTimeMark :exec
+UPDATE toggle_time_mark SET announced_until = $1;
+
+-- name: AnnounceMoments :execrows
+-- One announcement for each toggle with a TIME rule whose instant is in (after, until].
+INSERT INTO toggle_announcement (slug, version, change, changed_at)
+SELECT t.slug, t.version, 'TIME', max(r.after_instant)::timestamptz
+FROM toggle t
+JOIN toggle_rule r ON r.slug = t.slug
+WHERE r.kind = 'TIME' AND r.after_instant > sqlc.arg(after)::timestamptz AND r.after_instant <= sqlc.arg(until)::timestamptz
+GROUP BY t.slug, t.version
+ORDER BY max(r.after_instant), t.slug;
+
+-- name: NextMoment :many
+-- The next instant of a TIME rule, none or one row.
+SELECT after_instant::timestamptz AS moment FROM toggle_rule
+WHERE kind = 'TIME' AND after_instant > sqlc.arg(after)::timestamptz
+ORDER BY after_instant LIMIT 1;
