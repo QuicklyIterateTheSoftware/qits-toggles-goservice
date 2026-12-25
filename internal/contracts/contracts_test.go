@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -192,6 +193,34 @@ func scenarios(t *testing.T, env *testkit.Env) []contracts.EventScenario {
 func TestGoldenMasters(t *testing.T) {
 	env, url := start(t)
 	contracts.CheckGoldenMasters(t, golden(t, env, url))
+}
+
+// TestScenariosRunTwice: two deployed versions of a consumer run a scenario twice in one
+// TestConsumerPacts (qits-5322).
+func TestScenariosRunTwice(t *testing.T) {
+	env, url := start(t)
+	options := golden(t, env, url)
+	for _, s := range options.Scenarios {
+		t.Run(s.Name, func(t *testing.T) {
+			run := func() (names []string) {
+				options.PublishedEvents()
+				if err := s.Run(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range options.PublishedEvents() {
+					names = append(names, e.Name)
+				}
+				return names
+			}
+			first := run()
+			if len(first) == 0 {
+				t.Fatal("published nothing")
+			}
+			if second := run(); !slices.Equal(first, second) {
+				t.Fatalf("published %q, then %q", first, second)
+			}
+		})
+	}
 }
 
 func TestRoles(t *testing.T) {

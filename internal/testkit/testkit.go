@@ -96,10 +96,11 @@ func (e *Env) Published(t *testing.T) []Sent {
 	return e.Events.Take()
 }
 
-// Reset goes back to the declared toggles, fresh, and to peers that know nothing.
+// Reset goes back to the declared toggles, fresh, a time mark of now, and peers that know nothing.
 func (e *Env) Reset(t *testing.T) {
 	t.Helper()
 	e.Exec(t, "DELETE FROM toggle")
+	e.Exec(t, "UPDATE toggle_time_mark SET announced_until = now()")
 	e.Declare(t)
 	e.Peers.Reset()
 }
