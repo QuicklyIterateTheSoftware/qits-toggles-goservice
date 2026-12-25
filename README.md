@@ -54,10 +54,12 @@ that gives up earlier (the Go client after 2 s) ends the wait.
 - **TIME never comes early.** A timer runs to the next instant, and there is none without a TIME rule
   ahead. `toggle_time_mark` holds up to when all is announced, so an instant that passed while the
   service was down is announced at the start, and two instances announce it once.
+- **An agent can wait for it:** `qits wait --event ToggleChanged --when "slug=new-ui" --work <id>`. The event
+  carries no value, so read the toggle afterwards.
 
 ## Retiring a toggle
 
-qits-orchestrator's nightly gc calls `POST /toggles/api/retirement/runs`. The run asks
+qits-orchestrator's gc calls `POST /toggles/api/retirement/runs`, each night and after deployments. The run asks
 qits-maintenance which toggles the deployed pacts read, and qits-deployments for which ones a held
 deployment waits. One that had neither use for three days gets a maintenance ticket "remove toggle
 `<slug>`" in qits-projects. A ticket that somebody closed is not filed again; one whose toggle is
