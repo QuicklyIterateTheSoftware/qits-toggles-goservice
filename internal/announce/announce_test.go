@@ -42,7 +42,7 @@ func TestWhatIsPublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.Store.Reconcile(ctx, []declared.Toggle{}); err != nil {
+	if _, err := env.Store.Reconcile(ctx, declared.Toggles[1:]); err != nil {
 		t.Fatal(err)
 	}
 	sent := env.Published(t)

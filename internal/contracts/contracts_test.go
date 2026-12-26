@@ -155,7 +155,7 @@ func golden(t *testing.T, env *testkit.Env, url string) contracts.GoldenOptions 
 
 // scenarios are the changes no request makes. That of the rules is the event of putToggleRules.
 func scenarios(t *testing.T, env *testkit.Env) []contracts.EventScenario {
-	none := []declared.Toggle{}
+	none, one := []declared.Toggle{}, declared.Toggles[:1] // one toggle, one event
 	scenario := func(name string, before, change func(context.Context) error) contracts.EventScenario {
 		return contracts.EventScenario{Name: name, Run: func(ctx context.Context) error {
 			env.Reset(t)
@@ -174,8 +174,8 @@ func scenarios(t *testing.T, env *testkit.Env) []contracts.EventScenario {
 	}
 	instant := time.Now().Add(time.Hour)
 	return []contracts.EventScenario{
-		scenario("a-toggle-is-created", reconcile(none), reconcile(declared.Toggles)),
-		scenario("a-toggle-is-deleted", reconcile(declared.Toggles), reconcile(none)),
+		scenario("a-toggle-is-created", reconcile(none), reconcile(one)),
+		scenario("a-toggle-is-deleted", reconcile(one), reconcile(none)),
 		scenario("a-time-rule-reaches-its-instant", func(ctx context.Context) error {
 			return env.Store.ReplaceRules(ctx, smoke, 0, []rules.Rule{
 				{Kind: apigen.RuleKindTime, Value: true, AfterInstant: &instant}, rules.Always(false),

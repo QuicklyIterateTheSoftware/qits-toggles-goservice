@@ -29,6 +29,12 @@ var Toggles = []Toggle{
 		Slug:        "toggles-smoke",
 		Description: "Smoke toggle of qits-toggles itself: proves evaluation and, since no pact uses it, retirement live.",
 	},
+	{
+		// Goes once its default is on (qits-5400).
+		Slug: "workspaces-fill-from-mirror",
+		Description: "A new workspace on a node gets a directory filled from the node's git mirror instead of a volume " +
+			"(qits-workspaces, qits-5400). Asked at each new placement, a recreate too. A USER rule names workspaces: workspace-<number>.",
+	},
 }
 
 // Check refuses a bad slug and a slug that is declared twice.
