@@ -19,6 +19,11 @@ import (
 // Event is the name of the event.
 const Event = "ToggleChanged"
 
+// Keep is how long qits-events keeps it. The publisher decides: the events consumers rebuild their
+// state from are for good, and every other one is kept at least 8 days, as waits read 7 days back
+// (qits-5391). No consumer rebuilds from this one.
+var Keep = eventstream.KeepDays(30)
+
 // ToggleChanged is its payload. It names no value: that depends on who asks. A reader asks for it,
 // in a call chain of its own, since a chain keeps the first answer it got.
 type ToggleChanged struct {
@@ -98,7 +103,7 @@ func (a *Announcer) PublishAll(ctx context.Context) error {
 			return err
 		}
 		_, err = a.publish(ctx, eventstream.Event{
-			ID: next.ID, Name: Event, OccurredAt: next.ChangedAt,
+			ID: next.ID, Name: Event, OccurredAt: next.ChangedAt, Keep: Keep,
 			Payload: ToggleChanged{Slug: next.Slug, Version: next.Version, Change: next.Change, ChangedAt: next.ChangedAt},
 		})
 		if err != nil {

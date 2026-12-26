@@ -46,6 +46,8 @@ that gives up earlier (the Go client after 2 s) ends the wait.
 | `TIME` | the instant of one of its TIME rules came; `changedAt` is that instant |
 | `DELETED` | it is no longer declared. `version` is absent |
 
+qits-events keeps each for 30 days.
+
 - **A consumer reads the value again, in a call chain of its own.** A chain that already has an
   answer keeps it. Events can repeat, and one of a restart comes late.
 - **None is lost.** The row in `toggle_announcement` is written in the transaction of the change and
