@@ -16,5 +16,23 @@
     ],
     "lastUsedAt": "2026-01-01T00:00:00Z",
     "removalTicket": "qits-1"
+  },
+  {
+    "slug": "workspaces-fill-from-mirror",
+    "type": "BOOLEAN",
+    "description": "A new workspace on a node gets a directory filled from the node's git mirror instead of a volume (qits-workspaces, qits-5400). Asked at each new placement, a recreate too. A USER rule names workspaces: workspace-<number>.",
+    "declaredDefault": false,
+    "firstDeclaredAt": "2026-01-01T00:00:00Z",
+    "version": 0,
+    "rules": [
+      {
+        "kind": "STATIC",
+        "value": false,
+        "userSubjects": null,
+        "afterInstant": null
+      }
+    ],
+    "lastUsedAt": null,
+    "removalTicket": null
   }
 ]

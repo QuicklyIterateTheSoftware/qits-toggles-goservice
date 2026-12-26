@@ -2,7 +2,13 @@
   "dryRun": false,
   "at": "2026-01-01T00:00:00Z",
   "used": [],
-  "filed": [],
+  "filed": [
+    {
+      "slug": "workspaces-fill-from-mirror",
+      "ticket": "qits-101",
+      "unusedSince": "2026-01-01T00:00:00Z"
+    }
+  ],
   "kept": [
     {
       "slug": "toggles-smoke",

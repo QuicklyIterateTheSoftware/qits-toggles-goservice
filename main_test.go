@@ -347,7 +347,9 @@ func TestTheServiceAsItIsDeployed(t *testing.T) {
 		if err := json.Unmarshal([]byte(e.Payload), &payload); err != nil {
 			t.Fatal(err)
 		}
-		changes = append(changes, e.Name+" "+payload.Slug+" "+payload.Change)
+		if payload.Slug == "toggles-smoke" { // the others are created too
+			changes = append(changes, e.Name+" "+payload.Slug+" "+payload.Change)
+		}
 	}
 	if want := []string{"ToggleChanged toggles-smoke CREATED", "ToggleChanged toggles-smoke RULES"}; !slices.Equal(changes, want) {
 		t.Errorf("published %v, want %v", changes, want)
