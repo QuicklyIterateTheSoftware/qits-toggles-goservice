@@ -70,7 +70,7 @@ var roles = map[apicall.Operation][]string{
 	apigen.OpGetToggleBoolean:    {},
 	apigen.OpGetToggles:          {},
 	apigen.OpGetToggle:           {},
-	apigen.OpPutToggleRules:      {"qits:admin", "qits:desk-admin"},
+	apigen.OpPutToggleRules:      {"qits:admin", "qits:admin-agent", "qits:desk-admin"},
 	apigen.OpRunToggleRetirement: {"qits:system"},
 }
 

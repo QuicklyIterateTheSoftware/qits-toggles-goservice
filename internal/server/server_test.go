@@ -193,7 +193,7 @@ func TestReplaceRules(t *testing.T) {
 	}
 	s.want(415, "application/json", "PUT", rulesPath, admin, three, "Content-Type", "text/plain")
 	s.want(400, "no toggle is declared as 'nobody'", "PUT", "/toggles/api/toggles/nobody/rules", admin, three)
-	s.want(403, "", "PUT", rulesPath, s.as("tok-agent", "qits:agent", "qits:admin-agent"), three)
+	s.want(403, "", "PUT", rulesPath, s.as("tok-agent", "qits:agent", "qits:desk"), three)
 	s.want(401, "", "PUT", rulesPath, "", three)
 	s.want(200, `"version":0,`, "GET", "/toggles/api/toggles/"+slug, admin, "") // nothing changed so far
 
@@ -201,6 +201,7 @@ func TestReplaceRules(t *testing.T) {
 		`{"kind":"TIME","value":true,"userSubjects":null,"afterInstant":"2026-12-01T00:00:00.500Z"},{"kind":"STATIC"`,
 		"PUT", rulesPath, desk, three, "Content-Type", "application/json; charset=utf-8")
 	s.want(409, "", "PUT", rulesPath, admin, three)
+	s.want(200, `"version":2,`, "PUT", rulesPath, s.as("tok-admin-agent", "qits:agent", "qits:admin-agent"), strings.Replace(three, ":0", ":1", 1))
 }
 
 func TestARun(t *testing.T) {

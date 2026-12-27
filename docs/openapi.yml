@@ -15,7 +15,7 @@ x-qits-action-groups:
     notes:
     - A toggle is declared in qits-toggles-goservice's code and nowhere else, so there is no create and no delete here.
     - "Rules are tried in order and the first that matches decides: USER (the caller, or the user a service acts for, is one of userSubjects), TIME (now is at or after afterInstant), and STATIC, which always matches and is always the last."
-    - Reading takes any signed-in caller. Changing the rules takes qits:admin or qits:desk-admin.
+    - Reading takes any signed-in caller. Changing the rules takes qits:admin, qits:admin-agent or qits:desk-admin.
 components:
   schemas:
     Dropped:
@@ -274,7 +274,7 @@ paths:
       operationId: putToggleRules
       tags: [Toggles]
       security:
-      - SecurityScheme: ["qits:admin", "qits:desk-admin"]
+      - SecurityScheme: ["qits:admin", "qits:admin-agent", "qits:desk-admin"]
       x-qits-action:
         command: toggles set-rules
         summary: Replace one toggle's ordered rules.
@@ -282,7 +282,7 @@ paths:
         - "Reads {\"version\":<n>,\"rules\":[...]} on stdin and sends it unchanged. version is the toggle's version as it was read; a rule is {\"kind\":\"USER\"|\"TIME\"|\"STATIC\",\"value\":true|false,\"userSubjects\":[...],\"afterInstant\":\"<instant>\"}, and exactly one STATIC rule comes last. Prints the toggle as it is now, with its new version."
         - "To edit the rules as they are, start from `qits toggles show <slug> -o json | jq '{version, rules}' > rules.json`: it prints version and rules in the shape set-rules takes."
         - "A USER rule's userSubjects are bearer subjects: a person's is their subject id, which `qits users subjects` lists; an agent's is its tok-... id."
-        - "Refusals: 400 rules the service does not take (it names the rule's position) or an unknown slug, 403 a caller without qits:admin or qits:desk-admin, 409 the rules changed since that version was read: show the toggle again and resend with its version."
+        - "Refusals: 400 rules the service does not take (it names the rule's position) or an unknown slug, 403 a caller without qits:admin, qits:admin-agent or qits:desk-admin, 409 the rules changed since that version was read: show the toggle again and resend with its version."
         examples:
         - qits toggles set-rules toggles-smoke </dev/null
         - qits toggles set-rules toggles-smoke < rules.json
@@ -315,7 +315,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Problem" }
         "401": { description: Not signed in }
-        "403": { description: "Neither qits:admin nor qits:desk-admin" }
+        "403": { description: "None of qits:admin, qits:admin-agent and qits:desk-admin" }
         "409":
           description: "The version is not the one held: someone else changed the rules first"
           content:

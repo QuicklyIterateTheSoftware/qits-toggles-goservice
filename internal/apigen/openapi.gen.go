@@ -360,7 +360,7 @@ func PutToggleRules400(body Problem) PutToggleRulesAnswer {
 // PutToggleRules401 answers 401. Not signed in
 func PutToggleRules401() PutToggleRulesAnswer { return PutToggleRulesAnswer{apicall.Empty(401)} }
 
-// PutToggleRules403 answers 403. Neither qits:admin nor qits:desk-admin
+// PutToggleRules403 answers 403. None of qits:admin, qits:admin-agent and qits:desk-admin
 func PutToggleRules403() PutToggleRulesAnswer { return PutToggleRulesAnswer{apicall.Empty(403)} }
 
 // PutToggleRules409 answers 409. The version is not the one held: someone else changed the
