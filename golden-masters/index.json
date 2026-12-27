@@ -463,6 +463,33 @@
           }
         }
       ]
+    },
+    {
+      "name": "toggle workspaces-tokens-without-project is declared",
+      "slug": "toggle-workspaces-tokens-without-project-is-declared",
+      "params": {
+        "authorization": "Bearer contract-qits-consumer",
+        "slug": "workspaces-tokens-without-project"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getToggleBoolean",
+          "method": "GET",
+          "path": "/toggles/api/toggle/{slug}/boolean",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "status": 200,
+          "file": "toggle-workspaces-tokens-without-project-is-declared/getToggleBoolean.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
     }
   ],
   "scenarios": [

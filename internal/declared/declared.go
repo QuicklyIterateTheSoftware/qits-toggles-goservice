@@ -35,6 +35,13 @@ var Toggles = []Toggle{
 		Description: "A new workspace on a node gets a directory filled from the node's git mirror instead of a volume " +
 			"(qits-workspaces, qits-5400). Asked at each new placement, a recreate too. A USER rule names workspaces: workspace-<number>.",
 	},
+	{
+		// Goes once its default is on (qits-5404).
+		Slug: "workspaces-tokens-without-project",
+		Description: "A new token of an agent or a workspace container has no claim project (qits-workspaces, qits-5404). Asked at each mint; " +
+			"a token that is held stays as it is. A USER rule names kinds of tokens: work (dispatched agents), adhoc, room (refinement), " +
+			"ui-builder, developer (every standing agent), container, desk.",
+	},
 }
 
 // Check refuses a bad slug and a slug that is declared twice.

@@ -209,7 +209,8 @@ func TestARun(t *testing.T) {
 	s.Exec(t, "UPDATE toggle SET first_declared_at = $1 WHERE slug = $2", time.Date(2026, 1, 2, 3, 4, 5, 120_000, time.UTC), slug)
 	s.want(200, `"used":[],"filed":[{"slug":"server-test","ticket":null,"unusedSince":"2026-01-02T03:04:05.000120Z"}],`+
 		`"kept":[{"slug":"toggles-smoke","reason":"RECENT","ticket":null},`+
-		`{"slug":"workspaces-fill-from-mirror","reason":"RECENT","ticket":null}],"dropped":[],"failed":[]}`,
+		`{"slug":"workspaces-fill-from-mirror","reason":"RECENT","ticket":null},`+
+		`{"slug":"workspaces-tokens-without-project","reason":"RECENT","ticket":null}],"dropped":[],"failed":[]}`,
 		"POST", runs+"?dryRun=true", s.client(), "")
 	s.want(400, "dryRun is true or false", "POST", runs+"?dryRun=perhaps", s.client(), "")
 	s.want(400, "dryRun is true or false", "POST", runs+"?dryRun=", s.client(), "")
