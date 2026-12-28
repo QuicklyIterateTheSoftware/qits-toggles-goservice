@@ -188,39 +188,31 @@ func TestTheServiceDoesNotStart(t *testing.T) {
 func TestStartAnswersOneOnAFailedStart(t *testing.T) {
 	serviceEnv(t, "postgres://unused", "http://127.0.0.1:1/idp")
 	t.Setenv("QITS_TOGGLES_FREEZE_TTL", "bogus")
-	if code := start(); code != 1 {
+	if code := start(nil); code != 1 {
 		t.Fatalf("start() = %d, want 1", code)
 	}
 }
 
 func TestStartAnswersZeroWhenSIGTERMStopsIt(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	serviceEnv(t, tempDB(t), "http://127.0.0.1:1/idp")
+	ready := make(chan net.Addr, 1)
+	done := make(chan int, 1)
+	go func() { done <- start(func(plain, _ net.Addr) { ready <- plain }) }()
+	var addr net.Addr
+	select {
+	case addr = <-ready:
+	case code := <-done:
+		t.Fatalf("start() returned %d before it listened", code)
+	case <-time.After(20 * time.Second):
+		t.Fatal("start() never listened")
+	}
+	resp, err := http.Get("http://" + addr.String() + "/toggles/q/health/live")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := ln.Addr().String()
-	ln.Close()
-	serviceEnv(t, tempDB(t), "http://127.0.0.1:1/idp")
-	t.Setenv("QITS_HTTP_ADDR", addr)
-
-	done := make(chan int, 1)
-	go func() { done <- start() }()
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		resp, err := http.Get("http://" + addr + "/toggles/q/health/live")
-		if err == nil {
-			resp.Body.Close()
-			break
-		}
-		select {
-		case code := <-done:
-			t.Fatalf("start() returned %d before it listened", code)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("start() never listened")
-		}
-		time.Sleep(20 * time.Millisecond)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("the live path answered %d, want 200", resp.StatusCode)
 	}
 	_ = syscall.Kill(os.Getpid(), syscall.SIGHUP) // ignored
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
