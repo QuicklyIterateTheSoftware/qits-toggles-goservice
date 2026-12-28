@@ -465,6 +465,33 @@
       ]
     },
     {
+      "name": "toggle workspaces-agy-terms-accepted is declared",
+      "slug": "toggle-workspaces-agy-terms-accepted-is-declared",
+      "params": {
+        "authorization": "Bearer contract-qits-consumer",
+        "slug": "workspaces-agy-terms-accepted"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getToggleBoolean",
+          "method": "GET",
+          "path": "/toggles/api/toggle/{slug}/boolean",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "status": 200,
+          "file": "toggle-workspaces-agy-terms-accepted-is-declared/getToggleBoolean.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "toggle workspaces-tokens-without-project is declared",
       "slug": "toggle-workspaces-tokens-without-project-is-declared",
       "params": {

@@ -42,6 +42,12 @@ var Toggles = []Toggle{
 			"a token that is held stays as it is. A USER rule names kinds of tokens: work (dispatched agents), adhoc, room (refinement), " +
 			"ui-builder, developer (every standing agent), container, desk.",
 	},
+	{
+		// A setting of the owner's that stays, and so does its default (qits-5626).
+		Slug: "workspaces-agy-terms-accepted",
+		Description: "Only the platform's owner switches this on: they have accepted Antigravity's terms (https://antigravity.google/terms), so " +
+			"it does not ask at its first start on a node (qits-workspaces, qits-5626). Its data use is not part of it: that is kept in the Google account.",
+	},
 }
 
 // Check refuses a bad slug and a slug that is declared twice.

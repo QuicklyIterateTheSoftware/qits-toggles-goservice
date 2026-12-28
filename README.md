@@ -36,6 +36,9 @@ A USER rule compares texts, so a service that acts for no person can name someth
 qits-workspaces asks `workspaces-fill-from-mirror` for `workspace-<number>`, and
 `workspaces-tokens-without-project` for the kind of a token, such as `desk`.
 
+`workspaces-agy-terms-accepted` is a setting, not a step of a rollout: with it the platform's owner accepts Antigravity's
+terms. Nobody else switches it on, though the roles of the API would let others.
+
 A read takes one statement for a chain that has its answer and two for a new one. While Postgres is
 away, a call waits for it for up to half a minute, as in the Java service, and then answers 500. A caller
 that gives up earlier (the Go client after 2 s) ends the wait.

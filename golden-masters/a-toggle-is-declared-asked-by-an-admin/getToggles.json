@@ -18,6 +18,24 @@
     "removalTicket": null
   },
   {
+    "slug": "workspaces-agy-terms-accepted",
+    "type": "BOOLEAN",
+    "description": "Only the platform's owner switches this on: they have accepted Antigravity's terms (https://antigravity.google/terms), so it does not ask at its first start on a node (qits-workspaces, qits-5626). Its data use is not part of it: that is kept in the Google account.",
+    "declaredDefault": false,
+    "firstDeclaredAt": "2026-01-01T00:00:00Z",
+    "version": 0,
+    "rules": [
+      {
+        "kind": "STATIC",
+        "value": false,
+        "userSubjects": null,
+        "afterInstant": null
+      }
+    ],
+    "lastUsedAt": null,
+    "removalTicket": null
+  },
+  {
     "slug": "workspaces-fill-from-mirror",
     "type": "BOOLEAN",
     "description": "A new workspace on a node gets a directory filled from the node's git mirror instead of a volume (qits-workspaces, qits-5400). Asked at each new placement, a recreate too. A USER rule names workspaces: workspace-<number>.",

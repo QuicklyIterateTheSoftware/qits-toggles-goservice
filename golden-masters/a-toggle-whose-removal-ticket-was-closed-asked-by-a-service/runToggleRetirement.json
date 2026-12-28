@@ -4,13 +4,18 @@
   "used": [],
   "filed": [
     {
-      "slug": "workspaces-fill-from-mirror",
+      "slug": "workspaces-agy-terms-accepted",
       "ticket": "qits-101",
       "unusedSince": "2026-01-01T00:00:00Z"
     },
     {
-      "slug": "workspaces-tokens-without-project",
+      "slug": "workspaces-fill-from-mirror",
       "ticket": "qits-102",
+      "unusedSince": "2026-01-01T00:00:00Z"
+    },
+    {
+      "slug": "workspaces-tokens-without-project",
+      "ticket": "qits-103",
       "unusedSince": "2026-01-01T00:00:00Z"
     }
   ],
