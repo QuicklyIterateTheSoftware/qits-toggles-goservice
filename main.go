@@ -35,12 +35,14 @@ import (
 
 const appName = "qits-toggles-goservice"
 
-func main() { os.Exit(start()) }
+func main() { os.Exit(start(nil)) }
 
-func start() int {
+// start runs the service until a signal stops it and answers the exit code. listening, when not nil,
+// is told the bound addresses.
+func start(listening func(plain, secure net.Addr)) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	stopHangups := ignoreHangups(slog.Default())
-	err := runService(ctx, nil)
+	err := runService(ctx, listening)
 	stopHangups()
 	stop()
 	if err != nil {
