@@ -94,6 +94,16 @@ deployment waits for, so the one its pact names says nothing. Its answer to the 
 
 Durations are Go's (`72h`); `3d` and `P3D`, which the Java service took, are refused.
 
+## Where it runs
+
+`.config/qits/deployments.yml` says how it is deployed: one container of 256 MB that starts before the old one
+stops, with its database. qits-deployments passes each release to nodes-control, which runs it as a service of the
+platform's Docker swarm. To look at it:
+
+    qits swarm services show --service dev-qits-toggles-goservice    # the version that runs, and its tasks
+    qits deployments homes list                                      # its service at nodes-control
+    qits nodes services results <service>                            # how each deployment ended
+
 ## Build and test
 
 ```bash
