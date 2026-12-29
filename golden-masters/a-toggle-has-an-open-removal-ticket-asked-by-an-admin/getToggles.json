@@ -52,23 +52,5 @@
     ],
     "lastUsedAt": null,
     "removalTicket": null
-  },
-  {
-    "slug": "workspaces-tokens-without-project",
-    "type": "BOOLEAN",
-    "description": "A new token of an agent or a workspace container has no claim project (qits-workspaces, qits-5404). Asked at each mint; a token that is held stays as it is. A USER rule names kinds of tokens: work (dispatched agents), adhoc, room (refinement), ui-builder, developer (every standing agent), container, desk.",
-    "declaredDefault": false,
-    "firstDeclaredAt": "2026-01-01T00:00:00Z",
-    "version": 0,
-    "rules": [
-      {
-        "kind": "STATIC",
-        "value": false,
-        "userSubjects": null,
-        "afterInstant": null
-      }
-    ],
-    "lastUsedAt": null,
-    "removalTicket": null
   }
 ]
