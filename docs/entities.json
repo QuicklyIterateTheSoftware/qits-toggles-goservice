@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "application": "qits-toggles",
   "entities": [
     {
@@ -9,6 +9,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -44,6 +46,8 @@
       "reason": "a ToggleChanged event that is not published yet",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -54,6 +58,8 @@
       "reason": "a call chain's first answer, kept for an hour",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -64,6 +70,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -99,6 +107,8 @@
       "reason": "up to when the instants of TIME rules are announced",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -109,6 +119,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
