@@ -13,7 +13,7 @@ certificate_reload: memory
 
 update_order: start-first
 
-memory: 256m
+memory: 128m
 
 # The database qits_toggles_goservice, that of the event library, and this application's own idp client.
 resources: postgresql:db, postgresql:eventstream:qits_toggles_goservice_eventstream, idp:client
