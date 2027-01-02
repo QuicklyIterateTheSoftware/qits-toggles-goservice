@@ -30,12 +30,6 @@ var Toggles = []Toggle{
 		Description: "Smoke toggle of qits-toggles itself: proves evaluation and, since no pact uses it, retirement live.",
 	},
 	{
-		// Goes once its default is on (qits-5400).
-		Slug: "workspaces-fill-from-mirror",
-		Description: "A new workspace on a node gets a directory filled from the node's git mirror instead of a volume " +
-			"(qits-workspaces, qits-5400). Asked at each new placement, a recreate too. A USER rule names workspaces: workspace-<number>.",
-	},
-	{
 		// A setting of the owner's that stays, and so does its default (qits-5626).
 		Slug: "workspaces-agy-terms-accepted",
 		Description: "Only the platform's owner switches this on: they have accepted Antigravity's terms (https://antigravity.google/terms), so " +

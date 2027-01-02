@@ -33,7 +33,6 @@ A new toggle also needs its state `toggle <slug> is declared` in `golden-masters
 one of `toggles-smoke`: the consumer's pact is built from it.
 
 A USER rule compares texts, so a service that acts for no person can name something else there.
-qits-workspaces asks `workspaces-fill-from-mirror` for `workspace-<number>`.
 
 `workspaces-agy-terms-accepted` is a setting, not a step of a rollout: with it the platform's owner accepts Antigravity's
 terms. Nobody else switches it on, though the roles of the API would let others.

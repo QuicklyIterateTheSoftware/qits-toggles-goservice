@@ -438,33 +438,6 @@
       ]
     },
     {
-      "name": "toggle workspaces-fill-from-mirror is declared",
-      "slug": "toggle-workspaces-fill-from-mirror-is-declared",
-      "params": {
-        "authorization": "Bearer contract-qits-consumer",
-        "slug": "workspaces-fill-from-mirror"
-      },
-      "dependsOn": [],
-      "operations": [
-        {
-          "operationId": "getToggleBoolean",
-          "method": "GET",
-          "path": "/toggles/api/toggle/{slug}/boolean",
-          "headers": {
-            "Authorization": "{authorization}"
-          },
-          "status": 200,
-          "file": "toggle-workspaces-fill-from-mirror-is-declared/getToggleBoolean.json",
-          "frozen": {
-            "ids": [],
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
-        }
-      ]
-    },
-    {
       "name": "toggle workspaces-agy-terms-accepted is declared",
       "slug": "toggle-workspaces-agy-terms-accepted-is-declared",
       "params": {
